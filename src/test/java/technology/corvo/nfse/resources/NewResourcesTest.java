@@ -18,7 +18,7 @@ import technology.corvo.nfse.transport.DownloadedFile;
 import technology.corvo.nfse.transport.Result;
 import technology.corvo.nfse.types.*;
 
-/** Request and response details of the operations added in contract 0.3.0. */
+/** Request and response details of the operations added in contract 0.3.0 (the 0.4.0 ones are in NfeResourcesTest). */
 class NewResourcesTest extends TestHarness {
 
 	private Corvo corvo() {
@@ -40,7 +40,7 @@ class NewResourcesTest extends TestHarness {
 		assertThat(pom).contains("<version>" + Version.VERSION + "</version>");
 		enqueueJson(200, "{\"data\":{\"available\":true}}");
 		await(corvo().fiscalPortal().status());
-		assertThat(takeRequest().getHeader("User-Agent")).isEqualTo("corvo-nfse-java/0.3.0");
+		assertThat(takeRequest().getHeader("User-Agent")).isEqualTo("corvo-nfse-java/0.4.0");
 	}
 
 	@Test

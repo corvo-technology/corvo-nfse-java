@@ -1,6 +1,6 @@
 # corvo-nfse
 
-**The Java SDK for the [Corvo](https://corvo.tech) NFS-e API.** Register companies, calculate taxes, issue Brazilian service invoices (NFS-e), follow them by webhook and download the PDF and XML, from Java 17+.
+**The Java SDK for the [Corvo](https://corvo.tech) NFS-e API.** Register companies, calculate taxes, issue Brazilian service invoices (NFS-e) and product invoices (NF-e and NFC-e), follow them by webhook and download the PDF and XML, from Java 17+.
 
 - **Result-style errors.** Every call returns `CompletableFuture<Result<T>>` with either `Result.Ok(data)` or `Result.Err(CorvoApiError)`. The error carries the server's stable `code`, the HTTP `status`, the `requestId`, field-level `details` and `retryAfter`. Pattern-match it with `switch`.
 - **Pagination built in.** Lists return `{ data, pagination }`, and `iterate(...)` walks every page as a `Stream<T>`.
@@ -8,7 +8,7 @@
 - **Webhook signature check** in constant time.
 - Built on `java.net.http.HttpClient` and Jackson. Library only, no CLI.
 
-Full API reference: <https://corvo.tech/en/docs>. OpenAPI contract (0.3.0, 92 operations): <https://corvo.tech/openapi.json>.
+Full API reference: <https://corvo.tech/en/docs>. OpenAPI contract (0.4.0, 111 operations): <https://corvo.tech/openapi.json>.
 
 ## Install
 
@@ -16,7 +16,7 @@ Full API reference: <https://corvo.tech/en/docs>. OpenAPI contract (0.3.0, 92 op
 <dependency>
   <groupId>tech.corvo</groupId>
   <artifactId>corvo-nfse</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
 </dependency>
 ```
 
@@ -175,6 +175,66 @@ Result<Invoice> cancelled = corvo.invoices()
 
 The description (15 to 255 characters) is required for an authorized or processing invoice and optional for a queued one. Read the invoice again (or listen to the `nfse.invoice.cancelled` and `nfse.invoice.cancellation_rejected` webhooks) to see the outcome: `cancelled`, or back to `authorized` with `lastErrorCode()` when the cancellation was rejected.
 
+### NF-e and NFC-e
+
+NF-e (model 55, goods) and NFC-e (model 65, sale to the consumer) share the routes of `/invoices`. They run in test mode (homologação) only for now: with a live key the API answers `NFE_PRODUCTION_DISABLED`. Corvo does not calculate taxes: you inform the CFOP, the NCM and the CSOSN of each item. Fill the company once, then calculate, validate and issue:
+
+```java
+import technology.corvo.nfse.types.*;
+
+corvo.companies().updateNfeSettings(companyId, UpdateNfeSettings.ofStateRegistration("110042490114")).join();
+
+NfeItem item = NfeItem.of("SKU1", "Camiseta", "61091000", "5102", "UN", 2, 49.90)
+        .withTax(NfeItemTax.csosn("102"));
+NfeInvoiceParams nfe = NfeInvoiceParams.of(
+                companyId,
+                NfeRecipient.nonContributor("12345678909", "Maria da Silva",
+                        new NfeAddress("Rua das Flores", "10", "Centro", "01001000", "3550308", "Sao Paulo", "SP")),
+                List.of(item),
+                List.of(NfePayment.of("17", 99.80)))
+        .withExternalId("pedido-1001");
+
+// Approximate taxes (IBPT) and the Simples credit, without issuing anything
+corvo.invoices().calculateProducts(
+        ProductCalculateParams.nfe(companyId, List.of(CalculateItem.of("61091000", "5102", 2, 49.90)))).join();
+
+// Dry-run: builds and validates the note; a problem is a 422 error with the fields
+corvo.invoices().validate(nfe).join();
+
+// Issue (202, asynchronous). The same idempotency key never issues twice.
+Result<NfeCreateResult> issued = corvo.invoices().createNfe(nfe, "pedido-1001").join();
+String id = ((Result.Ok<NfeCreateResult>) issued).data().accepted().id();
+
+// Read it back: an NF-e or NFC-e is an Nfe, told apart from an NFS-e by type
+InvoiceDocument doc = ((Result.Ok<InvoiceDocument>) corvo.invoices().getDocument(id).join()).data();
+if (doc.isNfe()) System.out.println(doc.nfe().status() + " " + doc.nfe().accessKey());
+
+// Cancel (justification of 15 to 255 characters)
+corvo.invoices().cancelNfe(id, "Pedido cancelado pelo cliente antes da entrega").join();
+
+// Correction letter (CC-e), NF-e only: 15 to 1000 characters, no values, taxes, parties or dates
+corvo.invoices().correct(id, "Corrigir o endereco de entrega para Rua das Flores, 20").join();
+```
+
+An NFC-e has no recipient to require, a consumer CPF only from the limit of the state, and an off-line contingency:
+
+```java
+NfceInvoiceParams nfce = NfceInvoiceParams.of(companyId, List.of(item), List.of(NfePayment.of("01", 99.80)))
+        .withOfflineContingency(); // 201 with qrCode, xmlUrl and pdfUrl at once
+NfeAccepted accepted = ((Result.Ok<NfeCreateResult>) corvo.invoices().createNfce(nfce, "venda-77").join())
+        .data().accepted();
+```
+
+Find a note by your own reference with an exact match (`404` when there is none, `409 EXTERNAL_ID_AMBIGUOUS` when more than one note has it; the error then carries `error.matches()`, a list of `id`, `type`, `status` and `createdAt`; you can also use `list` with the `externalId` filter, which works for every type):
+
+```java
+Result<InvoiceDocument> found = corvo.invoices().getByExternalId("pedido-1001").join();
+corvo.invoices().listNfe(InvoiceListFilter.none().withExternalId("pedido-1001")).join();
+corvo.invoices().listAll(InvoiceListFilter.none()).join(); // NFS-e, NF-e and NFC-e together
+```
+
+A rejected NF-e can be corrected and sent again with `resubmit` (same number, new key) or given up with `discard`; `sync` asks the SEFAZ by the key. `numberGaps`, `createInutilization` and `listInutilizations` void numbers that will never be used. Webhook event names are in `WebhookEvent` (`nfe.document.authorized`, `nfce.document.authorized`...).
+
 ### Walk every page
 
 ```java
@@ -229,17 +289,17 @@ if (result instanceof Result.Err<Company> err) {
 
 ## Resources
 
-All 92 operations of the contract are covered (`OperationCoverageTest` checks it against `src/test/resources/openapi.json`).
+All 111 operations of the contract are covered (`OperationCoverageTest` checks it against `src/test/resources/openapi.json`).
 
-- **companies**: create, get, update, remove, list, iterate
+- **companies**: create, get, update, remove, list, iterate, getNfeSettings, updateNfeSettings
 - **certificates**: upload, list, remove
-- **invoices**: create, createBatch, calculate, get, list, iterate, events, pdf, xml, downloadUrl, sendEmail, cancel, substitute, overview, review
+- **invoices**: create, createBatch, calculate, get, list, iterate, events, pdf, xml, downloadUrl, sendEmail, cancel, substitute, overview, review; NF-e and NFC-e: createNfe, createNfce, validate, calculateProducts, getDocument, getNfe, getByExternalId, listNfe, listAll, cancelNfe, correct, resubmit, discard, sync, nfeEvents, numberGaps, createInutilization, listInutilizations
 - **schedules**: list, iterate, get, update, pause, resume, cancel, listRuns, iterateRuns
 - **imports**: start, list, get, emit, listRows, iterateRows, updateRow, discard, downloadTemplate, downloadErrors
 - **customers**: search, iterate, get, update, remove; **cnpj**: lookup; **serviceFavorites**: list, create, remove
 - **accountantPackage**: get, update, send, listSends; **invoicePackage**: summary, download
-- **dpsSequence**: get, set; **fiscalProfiles**: list, upsert, approve; **serviceTaxProfiles**: list, create, update, remove, approve
-- **integrations**: listProviders; `connections()` (list, create, get, validate, updateCredentials, activate, pause, disconnect, listRules, replaceRules, listEvents, listOperations); `operations()` (completeCustomer, retry)
+- **dpsSequence**: get, set, check, confirm; **fiscalProfiles**: list, upsert, approve; **serviceTaxProfiles**: list, create, update, remove, approve
+- **integrations**: listProviders; `connections()` (list, create, get, validate, updateCredentials, activate, pause, disconnect, listRules, replaceRules, listEvents, listOperations); `operations()` (listPending, get, ignore, resolve, completeCustomer, retry)
 - **fiscalPortal**: status
 - **webhooks**: list, create, remove, test; **deliveries**: list, iterate, stats, retry (a test key cannot reach live webhooks; URLs on private networks are refused)
 - **credits**: balance (`planRemaining` + `avulsoBalance`), plans, history, iterateHistory, previewPurchase

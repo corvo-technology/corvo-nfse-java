@@ -7,6 +7,7 @@ package technology.corvo.nfse.types;
 public record QuotaStatus(
 		Boolean canEmit,
 		Integer creditsRemaining,
+		Integer avulsoBalance,
 		Integer creditsUsed,
 		Integer creditsReserved,
 		Integer monthlyAllowance,

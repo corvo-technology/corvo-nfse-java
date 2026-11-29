@@ -378,17 +378,31 @@ public final class HttpTransport {
 			message = "Request failed with status " + status;
 		}
 		List<CorvoApiError.Detail> details = null;
+		List<CorvoApiError.Match> matches = null;
 		JsonNode detailsNode = parsed == null ? null : parsed.get("details");
 		if (detailsNode != null && detailsNode.isArray()) {
-			List<CorvoApiError.Detail> parsedDetails = new ArrayList<>();
-			for (JsonNode detail : detailsNode) {
-				parsedDetails.add(
-						new CorvoApiError.Detail(
-								detail.path("field").asText(null),
-								detail.path("code").asText(null),
-								detail.path("message").asText(null)));
+			if ("EXTERNAL_ID_AMBIGUOUS".equals(code)) {
+				List<CorvoApiError.Match> parsedMatches = new ArrayList<>();
+				for (JsonNode match : detailsNode) {
+					parsedMatches.add(
+							new CorvoApiError.Match(
+									match.path("id").asText(null),
+									match.path("type").asText(null),
+									match.path("status").asText(null),
+									match.path("createdAt").asText(null)));
+				}
+				matches = parsedMatches;
+			} else {
+				List<CorvoApiError.Detail> parsedDetails = new ArrayList<>();
+				for (JsonNode detail : detailsNode) {
+					parsedDetails.add(
+							new CorvoApiError.Detail(
+									detail.path("field").asText(null),
+									detail.path("code").asText(null),
+									detail.path("message").asText(null)));
+				}
+				details = parsedDetails;
 			}
-			details = parsedDetails;
 		}
 		String requestId =
 				parsed != null && parsed.path("requestId").isTextual()
@@ -404,7 +418,7 @@ public final class HttpTransport {
 				// non-numeric Retry-After — leave null
 			}
 		}
-		return new CorvoApiError(status, code, message, details, requestId, retryAfter);
+		return new CorvoApiError(status, code, message, details, matches, requestId, retryAfter);
 	}
 
 	private CorvoApiError invalidJson(HttpResponse<byte[]> response) {

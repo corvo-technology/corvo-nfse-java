@@ -13,6 +13,22 @@ import technology.corvo.nfse.transport.HttpTransport;
 import technology.corvo.nfse.transport.Result;
 import technology.corvo.nfse.transport.UnwrapMode;
 import technology.corvo.nfse.types.Invoice;
+import technology.corvo.nfse.types.InvoiceDocument;
+import technology.corvo.nfse.types.InvoiceListFilter;
+import technology.corvo.nfse.types.InvoiceSummary;
+import technology.corvo.nfse.types.InutilizeParams;
+import technology.corvo.nfse.types.Nfe;
+import technology.corvo.nfse.types.NfeAccepted;
+import technology.corvo.nfse.types.NfeCreateResult;
+import technology.corvo.nfse.types.NfeEvent;
+import technology.corvo.nfse.types.NfeInutilization;
+import technology.corvo.nfse.types.NfeInvoiceParams;
+import technology.corvo.nfse.types.NfeNumberGap;
+import technology.corvo.nfse.types.NfeTimelineEntry;
+import technology.corvo.nfse.types.NfeValidation;
+import technology.corvo.nfse.types.ProductCalculateParams;
+import technology.corvo.nfse.types.ProductCalculation;
+import technology.corvo.nfse.types.ProductInvoiceParams;
 import technology.corvo.nfse.types.InvoiceBatchItem;
 import technology.corvo.nfse.types.InvoiceBatchSummary;
 import technology.corvo.nfse.types.InvoiceCalculation;
@@ -30,7 +46,11 @@ import technology.corvo.nfse.types.InvoiceEmailResult;
 import technology.corvo.nfse.types.InvoiceEvent;
 import technology.corvo.nfse.types.Paginated;
 
-/** NFS-e invoice operations. */
+/**
+ * Invoice operations. The methods without a type are for the NFS-e; {@code createNfe}, {@code createNfce},
+ * {@code getDocument}, {@code listNfe}... cover the NF-e (model 55) and the NFC-e (model 65), which share the
+ * routes of {@code /invoices} and are told apart by {@code type}.
+ */
 public final class InvoicesResource {
 
 	private static final String BASE = "/invoices";
@@ -173,6 +193,11 @@ public final class InvoicesResource {
 		return http.requestRaw(HttpMethod.GET, BASE + "/" + encode(id) + "/pdf", null);
 	}
 
+	/** Downloads the DANFCE of an NFC-e in the given {@code layout} ({@code 80mm}, the default, or {@code a4}). */
+	public CompletableFuture<Result<DownloadedFile>> pdf(String id, String layout) {
+		return http.requestRaw(HttpMethod.GET, BASE + "/" + encode(id) + "/pdf", Query.of("layout", layout));
+	}
+
 	/** Downloads the invoice XML (binary). */
 	public CompletableFuture<Result<DownloadedFile>> xml(String id) {
 		return http.requestRaw(HttpMethod.GET, BASE + "/" + encode(id) + "/xml", null);
@@ -209,6 +234,17 @@ public final class InvoicesResource {
 		return http.request(
 				HttpMethod.POST, BASE + "/" + encode(id) + "/email", email == null ? null : new RequestInvoiceEmail(email), null,
 				idempotencyKey, UnwrapMode.DATA, InvoiceEmailResult.class);
+	}
+
+	/**
+	 * Sends the invoice by email, optionally replacing the download link of the note ({@code
+	 * regenerateLink}: the link of the e-mails already sent stops working). Works for every type.
+	 */
+	public CompletableFuture<Result<InvoiceEmailResult>> sendEmail(
+			String id, String email, boolean regenerateLink, String idempotencyKey) {
+		return http.request(
+				HttpMethod.POST, BASE + "/" + encode(id) + "/email", new RequestInvoiceEmail(email, regenerateLink),
+				null, idempotencyKey, UnwrapMode.DATA, InvoiceEmailResult.class);
 	}
 
 	/** Sends the invoice to the customer by email. Idempotent when {@code idempotencyKey} is set. */
@@ -254,6 +290,239 @@ public final class InvoicesResource {
 		return http.request(
 				HttpMethod.POST, BASE + "/review", new ReviewInvoices(action, invoiceIds), null, null,
 				UnwrapMode.DATA, InvoiceReviewResult.class);
+	}
+
+	// ---- NF-e and NFC-e ------------------------------------------------------------------------
+
+	/**
+	 * Issues an NF-e (model 55). Safe to retry with the same {@code idempotencyKey} (the answer then has
+	 * {@code replayed = true}). Answers {@code 202} with the note queued, or a schedule when {@code
+	 * options} schedules it. Test mode only until production is turned on ({@code NFE_PRODUCTION_DISABLED}).
+	 */
+	public CompletableFuture<Result<NfeCreateResult>> createNfe(NfeInvoiceParams params, String idempotencyKey) {
+		return createProduct(params, idempotencyKey);
+	}
+
+	/**
+	 * Issues an NFC-e (model 65). With {@code contingency = "offline"} the answer is {@code 201} and has the
+	 * {@code qrCode}, {@code xmlUrl} and {@code pdfUrl} at once. Safe to retry with the same {@code
+	 * idempotencyKey}.
+	 */
+	public CompletableFuture<Result<NfeCreateResult>> createNfce(
+			technology.corvo.nfse.types.NfceInvoiceParams params, String idempotencyKey) {
+		return createProduct(params, idempotencyKey);
+	}
+
+	/** Issues an NF-e or NFC-e, by the {@code type} of the params. */
+	public CompletableFuture<Result<NfeCreateResult>> createProduct(
+			ProductInvoiceParams params, String idempotencyKey) {
+		return http.request(
+						HttpMethod.POST, BASE, params, null, idempotencyKey, UnwrapMode.DATA, JsonNode.class)
+				.thenApply(
+						res -> {
+							if (res instanceof Result.Err<JsonNode> err) {
+								return Result.<NfeCreateResult>err(err.error());
+							}
+							JsonNode data = ((Result.Ok<JsonNode>) res).data();
+							if (data == null) {
+								return Result.<NfeCreateResult>ok(null);
+							}
+							if (data.has("next_run_on") || data.has("anchor_on")) {
+								return Result.ok(
+										new NfeCreateResult(null, http.mapper().convertValue(data, Schedule.class)));
+							}
+							return Result.ok(
+									new NfeCreateResult(http.mapper().convertValue(data, NfeAccepted.class), null));
+						});
+	}
+
+	/**
+	 * Dry-run of an NF-e or NFC-e: builds and validates the note without sending, storing or charging
+	 * anything. A problem is a {@code 422} error with the fields; {@code includeXml} adds the preview XML.
+	 */
+	public CompletableFuture<Result<NfeValidation>> validate(ProductInvoiceParams params, boolean includeXml) {
+		return http.request(
+				HttpMethod.POST, BASE + "/validate", params, includeXml ? Query.of("includeXml", true) : null, null,
+				UnwrapMode.DATA, NfeValidation.class);
+	}
+
+	/** Dry-run without the XML. */
+	public CompletableFuture<Result<NfeValidation>> validate(ProductInvoiceParams params) {
+		return validate(params, false);
+	}
+
+	/**
+	 * Tax preview of an NF-e or NFC-e: approximate taxes (IBPT), the Simples credit of CSOSN 101 and warnings.
+	 * Issues, stores and charges nothing. Corvo does not calculate taxes: you inform CFOP, NCM and CSOSN.
+	 */
+	public CompletableFuture<Result<ProductCalculation>> calculateProducts(ProductCalculateParams params) {
+		return http.request(
+				HttpMethod.POST, BASE + "/calculate", params, null, null, UnwrapMode.DATA, ProductCalculation.class);
+	}
+
+	/** Fetches an invoice of any type by id; the result is told apart by {@code type}. */
+	public CompletableFuture<Result<InvoiceDocument>> getDocument(String id) {
+		return http.request(
+						HttpMethod.GET, BASE + "/" + encode(id), null, null, null, UnwrapMode.DATA, JsonNode.class)
+				.thenApply(res -> toDocument(res));
+	}
+
+	/**
+	 * Fetches an invoice of any type by your own reference ({@code externalId}), exact match. Answers {@code 404}
+	 * when there is none and {@code 409 EXTERNAL_ID_AMBIGUOUS} when more than one note has it (then use
+	 * {@code list} with the {@code externalId} filter).
+	 */
+	public CompletableFuture<Result<InvoiceDocument>> getByExternalId(String externalId) {
+		return http.request(
+						HttpMethod.GET, BASE + "/external/" + encode(externalId), null, null, null, UnwrapMode.DATA,
+						JsonNode.class)
+				.thenApply(res -> toDocument(res));
+	}
+
+	/** Fetches an NF-e or NFC-e by id (the {@code fiscalEvents} of an NF-e come with it). */
+	public CompletableFuture<Result<Nfe>> getNfe(String id) {
+		return http.request(
+				HttpMethod.GET, BASE + "/" + encode(id), null, null, null, UnwrapMode.DATA, Nfe.class);
+	}
+
+	/** Lists one page of NFS-e with the filters of {@code filter} (including {@code origin}). */
+	public CompletableFuture<Result<Paginated<Invoice>>> list(InvoiceListFilter filter) {
+		return http.list(BASE, filterQuery(filter, null), UnwrapMode.NONE, Invoice.class);
+	}
+
+	/** Walks every page of NFS-e with the filters of {@code filter} (same exception to the never-throw rule). */
+	public Stream<Invoice> iterate(InvoiceListFilter filter) {
+		return http.iterate(BASE, filterQuery(filter, null), UnwrapMode.NONE, Invoice.class);
+	}
+
+	/**
+	 * Lists one page of NF-e ({@code type = "nfe"}, the default here) or NFC-e ({@code filter.type() =
+	 * "nfce"}). Filters: {@code companyId}, {@code status}, {@code externalId}.
+	 */
+	public CompletableFuture<Result<Paginated<Nfe>>> listNfe(InvoiceListFilter filter) {
+		return http.list(BASE, filterQuery(filter, "nfe"), UnwrapMode.NONE, Nfe.class);
+	}
+
+	/** Walks every page of NF-e or NFC-e (same exception to the never-throw rule). */
+	public Stream<Nfe> iterateNfe(InvoiceListFilter filter) {
+		return http.iterate(BASE, filterQuery(filter, "nfe"), UnwrapMode.NONE, Nfe.class);
+	}
+
+	/** Lists NFS-e, NF-e and NFC-e together ({@code type=all}) in one summary shape. */
+	public CompletableFuture<Result<Paginated<InvoiceSummary>>> listAll(InvoiceListFilter filter) {
+		return http.list(BASE, filterQuery(filter, "all"), UnwrapMode.NONE, InvoiceSummary.class);
+	}
+
+	/** Walks every page of {@code type=all} summaries (same exception to the never-throw rule). */
+	public Stream<InvoiceSummary> iterateAll(InvoiceListFilter filter) {
+		return http.iterate(BASE, filterQuery(filter, "all"), UnwrapMode.NONE, InvoiceSummary.class);
+	}
+
+	/**
+	 * Cancels an NF-e or NFC-e. {@code justification} has 15 to 255 characters. A NFC-e can be cancelled
+	 * within 30 minutes of the authorization. The note moves to {@code cancelling}; follow it with {@code
+	 * getNfe} or the {@code nfe.document.cancelled} webhook.
+	 */
+	public CompletableFuture<Result<Nfe>> cancelNfe(String id, String justification) {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("justification", justification);
+		return http.request(
+				HttpMethod.POST, BASE + "/" + encode(id) + "/cancel", body, null, null, UnwrapMode.DATA, Nfe.class);
+	}
+
+	/**
+	 * Sends a correction letter (CC-e) for an authorized NF-e: {@code correction} has 15 to 1000 characters and
+	 * cannot change values, taxes, the parties or the dates. Answers {@code 202} with the event {@code
+	 * pending}; the result comes by the {@code nfe.document.corrected} webhook. A NFC-e has no correction
+	 * letter ({@code INVOICE_OPERATION_NOT_SUPPORTED}).
+	 */
+	public CompletableFuture<Result<NfeEvent>> correct(String id, String correction) {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("correction", correction);
+		return http.request(
+				HttpMethod.POST, BASE + "/" + encode(id) + "/corrections", body, null, null, UnwrapMode.DATA,
+				NfeEvent.class);
+	}
+
+	/**
+	 * Corrects and sends a rejected NF-e again: the body replaces the content, keeps the number and draws a
+	 * new key. Answers {@code 202} ({@code 200} with {@code replayed} when the same body was sent before).
+	 */
+	public CompletableFuture<Result<NfeAccepted>> resubmit(String id, NfeInvoiceParams params) {
+		return http.request(
+				HttpMethod.PUT, BASE + "/" + encode(id), params, null, null, UnwrapMode.DATA, NfeAccepted.class);
+	}
+
+	/** Gives up a rejected NF-e. The number it held can then be voided with {@code createInutilization}. */
+	public CompletableFuture<Result<Nfe>> discard(String id) {
+		return http.request(
+				HttpMethod.POST, BASE + "/" + encode(id) + "/discard", null, null, null, UnwrapMode.DATA, Nfe.class);
+	}
+
+	/** Asks the SEFAZ about the NF-e by its key and brings the note up to date. */
+	public CompletableFuture<Result<Nfe>> sync(String id) {
+		return http.request(
+				HttpMethod.POST, BASE + "/" + encode(id) + "/sync", null, null, null, UnwrapMode.DATA, Nfe.class);
+	}
+
+	/** The timeline of an NF-e or NFC-e (status moves and correction letters), oldest first; no pagination. */
+	public CompletableFuture<Result<List<NfeTimelineEntry>>> nfeEvents(String id) {
+		return http.requestList(
+				HttpMethod.GET, BASE + "/" + encode(id) + "/events", null, null, NfeTimelineEntry.class);
+	}
+
+	/** The holes in the numbering of NF-e ({@code type = "nfe"}) or NFC-e ({@code "nfce"}); {@code companyId} may be {@code null}. */
+	public CompletableFuture<Result<List<NfeNumberGap>>> numberGaps(String type, String companyId) {
+		return http.requestList(
+				HttpMethod.GET, BASE + "/number-gaps", null, Query.of("type", type, "companyId", companyId),
+				NfeNumberGap.class);
+	}
+
+	/**
+	 * Voids a range of numbers that will never be used. Answers {@code 202} with the request {@code pending};
+	 * the result comes by the {@code nfe.inutilization.completed} or {@code .rejected} webhook. Idempotent
+	 * when {@code idempotencyKey} is set.
+	 */
+	public CompletableFuture<Result<NfeInutilization>> createInutilization(
+			InutilizeParams params, String idempotencyKey) {
+		return http.request(
+				HttpMethod.POST, BASE + "/inutilizations", params, null, idempotencyKey, UnwrapMode.DATA,
+				NfeInutilization.class);
+	}
+
+	/** Lists one page of inutilization requests of {@code type} ({@code nfe} or {@code nfce}), newest first. */
+	public CompletableFuture<Result<Paginated<NfeInutilization>>> listInutilizations(
+			String type, String companyId, String status, Integer limit, String cursor) {
+		return http.list(
+				BASE + "/inutilizations",
+				Query.of("type", type, "companyId", companyId, "status", status, "limit", limit, "cursor", cursor),
+				UnwrapMode.NONE, NfeInutilization.class);
+	}
+
+	private Result<InvoiceDocument> toDocument(Result<JsonNode> res) {
+		if (res instanceof Result.Err<JsonNode> err) {
+			return Result.err(err.error());
+		}
+		JsonNode data = ((Result.Ok<JsonNode>) res).data();
+		if (data == null) {
+			return Result.ok(null);
+		}
+		String type = data.path("type").asText(null);
+		if ("nfe".equals(type) || "nfce".equals(type)) {
+			return Result.ok(new InvoiceDocument(type, null, http.mapper().convertValue(data, Nfe.class)));
+		}
+		return Result.ok(
+				new InvoiceDocument(type == null ? "nfse" : type, http.mapper().convertValue(data, Invoice.class), null));
+	}
+
+	private static Map<String, Object> filterQuery(InvoiceListFilter filter, String defaultType) {
+		InvoiceListFilter f = filter == null ? InvoiceListFilter.none() : filter;
+		Map<String, Object> query = listQuery(f.companyId(), f.status(), f.from(), f.to(), f.externalId(), f.limit(), f.cursor());
+		query.put("customerTaxId", f.customerTaxId());
+		query.put("origin", f.origin());
+		String type = f.type() != null ? f.type() : defaultType;
+		query.put("type", type);
+		return query;
 	}
 
 	private static Map<String, Object> listQuery(

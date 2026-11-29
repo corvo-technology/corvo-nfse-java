@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.4.0
+
+Follows the API contract 0.4.0 (111 operations, `openapi.json`): NF-e (model 55) and NFC-e (model 65) next to the NFS-e, plus the other additions of the contract. Additive: no public method was removed or renamed.
+
+### Final contract
+
+The test `openapi.json` is the final 0.4.0 contract. On `getByExternalId`, a `409 EXTERNAL_ID_AMBIGUOUS` now fills `error.matches()` with the notes that share the reference (`id`, `type`, `status`, `createdAt`); `error.details()` stays for field-level problems.
+
+### Added
+
+- 17 operations. NF-e and NFC-e on `invoices()`: `createNfe`, `createNfce` (`createProduct` by type), `validate` (dry-run, optional XML), `getDocument` and `getByExternalId` (invoice union by `type`, `InvoiceDocument`), `cancelNfe`, `correct` (correction letter, CC-e), `resubmit`, `discard`, `sync`, `numberGaps`, `createInutilization`, `listInutilizations`. Company: `companies().getNfeSettings` (with `check=sefaz`) and `updateNfeSettings`. DPS numbering: `dpsSequence().check` and `confirm`. Integrations: `operations().listPending`, `get`, `ignore`, `resolve`.
+- Models: `NfeInvoiceParams` and `NfceInvoiceParams` (items with ncm, cfop, csosn, pCredSN, discount, freight, insurance, other; recipient with taxId, indIeDest and address; payments with tPag, amount and card), `Nfe` (with `NfeItemResult`, `NfeTotals`, `NfeError`, `NfeEvent`), `NfeAccepted` (also the off-line NFC-e answer with `qrCode`, `xmlUrl`, `pdfUrl`), `NfeCreateResult` (note or schedule), `NfeSettings`, `NfeReadiness`, `NfeValidation`, `NfeInutilization`, `NfeNumberGap`, `NfeTimelineEntry`, `InvoiceSummary`, `OverviewNfeItem`, `DpsNumberingCheck`, `IntegrationOperationDetail` and more.
+- Tax preview of products: `invoices().calculateProducts(ProductCalculateParams)` returns `ProductCalculation` (approximate taxes, CSOSN 101 credit, `warnings` with `code` and `message`). The final contract declares this answer as `ProductCalculation`, and `calculateProducts` returns exactly that.
+- Lists: `invoices().list(InvoiceListFilter)` (adds `origin`), `listNfe` (type `nfe` or `nfce`), `listAll` (`type=all`) and their `iterate` versions; `externalId` works for every type. `invoices().nfeEvents(id)` reads the NF-e timeline (no pagination).
+- `schedules().list(..., type, ...)` and `listRuns(id, type, ...)`; `serviceFavorites().list(companyId, kind)` and product favorites (`CreateServiceFavorite.product`); saved customers carry `address`, `indIeDest` and `stateRegistration`; `webhooks().deliveries().list(...)` filters by `invoiceId`, `documentId`, `eventType` and `status`; `invoices().sendEmail(id, email, regenerateLink, key)`; `invoices().pdf(id, layout)`.
+- `WebhookEvent`: the 42 event types of the contract as constants (`nfe.document.*`, `nfce.document.*`, `nfe.inutilization.*`, contingency).
+- New fields: `Invoice.type`, `Schedule.type`, `CnpjProfile.cnae`, `secondaryCnaes`, `suggestedServiceCode`, `QuotaStatus.avulsoBalance`, `PortalStatus.authorities` and `connection`, `IntegrationProvider.webhookEvents`, `IntegrationOperation.provider`, `connectionId`, `environment`, `WebhookDelivery.invoiceId` and `documentId`.
+
+### Changed
+
+- Output records got new components, so a `new Invoice(...)`, `new Schedule(...)`, `new SavedCustomer(...)`, `new CnpjProfile(...)`, `new QuotaStatus(...)`, `new PortalStatus(...)`, `new IntegrationProvider(...)`, `new IntegrationOperation(...)`, `new ServiceFavorite(...)` or `new WebhookDelivery(...)` written by hand needs the new arguments (reading an answer is not affected). Input records keep their old constructors (`UpdateCustomer`, `CreateServiceFavorite`, `RequestInvoiceEmail`).
+- `invoices().get(id)` still returns `Invoice`: for an NF-e or NFC-e use `getDocument` or `getNfe`. `InvoiceOverview.recentInvoices` keeps the type `List<Invoice>`: an NF-e line fills only the fields it shares (`id`, `type`, `status`, `companyId`, `environment`, `externalId`, `accessKey`).
+- `invoices().cancel` is for the NFS-e; `cancelNfe` is for the NF-e and NFC-e.
+- `User-Agent: corvo-nfse-java/0.4.0`.
+- `OperationCoverageTest` now checks 111 operations against contract 0.4.0.
+
 ## 0.3.0
 
 Follows the API contract 0.3.0 (94 operations, `openapi.json`).

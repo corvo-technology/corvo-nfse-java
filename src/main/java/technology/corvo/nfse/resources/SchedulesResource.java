@@ -33,6 +33,14 @@ public final class SchedulesResource {
 				UnwrapMode.NONE, Schedule.class);
 	}
 
+	/** Same, only the schedules that issue this {@code type}: {@code nfse} or {@code nfe}. */
+	public CompletableFuture<Result<Paginated<Schedule>>> list(
+			String status, String companyId, String type, Integer limit, String cursor) {
+		return http.list(BASE,
+				Query.of("status", status, "companyId", companyId, "type", type, "limit", limit, "cursor", cursor),
+				UnwrapMode.NONE, Schedule.class);
+	}
+
 	/**
 	 * Walks every page of schedules lazily.
 	 *
@@ -78,6 +86,13 @@ public final class SchedulesResource {
 	public CompletableFuture<Result<Paginated<ScheduleRun>>> listRuns(String id, Integer limit, String cursor) {
 		return http.list(path(id) + "/runs", Query.of("limit", limit, "cursor", cursor), UnwrapMode.NONE,
 				ScheduleRun.class);
+	}
+
+	/** Same, for the runs of the given {@code type} ({@code nfse} or {@code nfe}). */
+	public CompletableFuture<Result<Paginated<ScheduleRun>>> listRuns(
+			String id, String type, Integer limit, String cursor) {
+		return http.list(path(id) + "/runs", Query.of("type", type, "limit", limit, "cursor", cursor),
+				UnwrapMode.NONE, ScheduleRun.class);
 	}
 
 	/**

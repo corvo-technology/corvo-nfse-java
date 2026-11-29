@@ -42,6 +42,23 @@ public final class WebhooksResource {
 		}
 
 		/**
+		 * Lists one page of delivery attempts with filters: {@code invoiceId} (an NFS-e) or {@code documentId}
+		 * (an NF-e or NFC-e), {@code eventType} and {@code status} ({@code pending}, {@code sent}, {@code delayed},
+		 * {@code failed} or {@code manual_retry}); every filter may be {@code null}. {@code hours} is up to 720.
+		 */
+		public CompletableFuture<Result<Paginated<WebhookDelivery>>> list(
+				Double hours, String environment, String invoiceId, String documentId, String eventType,
+				String status, Integer limit, String cursor) {
+			Map<String, Object> query = query(null, environment, limit, cursor);
+			query.put("hours", hours);
+			query.put("invoice_id", invoiceId);
+			query.put("document_id", documentId);
+			query.put("event_type", eventType);
+			query.put("status", status);
+			return http.list(DELIVERIES_BASE, query, UnwrapMode.DATA, WebhookDelivery.class);
+		}
+
+		/**
 		 * Walks every page of deliveries lazily.
 		 *
 		 * <p><b>Documented exception to the never-throw rule:</b> if fetching a page fails, a

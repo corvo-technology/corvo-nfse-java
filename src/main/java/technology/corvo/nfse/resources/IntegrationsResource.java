@@ -11,7 +11,11 @@ import technology.corvo.nfse.types.CreateConnection;
 import technology.corvo.nfse.types.IntegrationConnection;
 import technology.corvo.nfse.types.IntegrationConnectionCreated;
 import technology.corvo.nfse.types.IntegrationEvent;
+import technology.corvo.nfse.types.IgnoreOperation;
 import technology.corvo.nfse.types.IntegrationOperation;
+import technology.corvo.nfse.types.IntegrationOperationDetail;
+import technology.corvo.nfse.types.IntegrationOperationResolved;
+import technology.corvo.nfse.types.ResolveOperation;
 import technology.corvo.nfse.types.IntegrationOperationRetry;
 import technology.corvo.nfse.types.IntegrationProvider;
 import technology.corvo.nfse.types.IntegrationRule;
@@ -146,6 +150,30 @@ public final class IntegrationsResource {
 
 		Operations(HttpTransport http) {
 			this.http = http;
+		}
+
+		/** The sales of all connections that wait for you to complete them ({@code environment} and {@code limit} may be {@code null}). */
+		public CompletableFuture<Result<List<IntegrationOperation>>> listPending(String environment, Integer limit) {
+			return http.requestList(HttpMethod.GET, BASE, null, Query.of("environment", environment, "limit", limit),
+					IntegrationOperation.class);
+		}
+
+		/** One sale, with the service its invoice would describe. */
+		public CompletableFuture<Result<IntegrationOperationDetail>> get(String id) {
+			return http.request(HttpMethod.GET, BASE + "/" + CompaniesResource.encode(id), null, null, null,
+					UnwrapMode.DATA, IntegrationOperationDetail.class);
+		}
+
+		/** Marks a sale as one that needs no invoice. */
+		public CompletableFuture<Result<IntegrationOperation>> ignore(String id, String reason) {
+			return http.request(HttpMethod.POST, BASE + "/" + CompaniesResource.encode(id) + "/ignore",
+					new IgnoreOperation(reason), null, null, UnwrapMode.DATA, IntegrationOperation.class);
+		}
+
+		/** Completes the data of a sale (customer, service) and issues its invoice. */
+		public CompletableFuture<Result<IntegrationOperationResolved>> resolve(String id, ResolveOperation params) {
+			return http.request(HttpMethod.POST, BASE + "/" + CompaniesResource.encode(id) + "/resolve", params,
+					null, null, UnwrapMode.DATA, IntegrationOperationResolved.class);
 		}
 
 		/** Fills in the customer of an operation that is waiting for it. */
