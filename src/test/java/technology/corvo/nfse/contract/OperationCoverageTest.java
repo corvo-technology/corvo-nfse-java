@@ -25,7 +25,19 @@ import technology.corvo.nfse.types.CompanyUpdateParams;
 import technology.corvo.nfse.types.CompleteCustomer;
 import technology.corvo.nfse.types.CreateConnection;
 import technology.corvo.nfse.types.CreateServiceFavorite;
+import technology.corvo.nfse.types.CalculateItem;
 import technology.corvo.nfse.types.CreateServiceTaxProfile;
+import technology.corvo.nfse.types.InutilizeParams;
+import technology.corvo.nfse.types.NfeInvoiceParams;
+import technology.corvo.nfse.types.NfeItem;
+import technology.corvo.nfse.types.NfePayment;
+import technology.corvo.nfse.types.NfeRecipient;
+import technology.corvo.nfse.types.NfeAddress;
+import technology.corvo.nfse.types.ProductCalculateParams;
+import technology.corvo.nfse.types.ResolveOperation;
+import technology.corvo.nfse.types.SaleCustomer;
+import technology.corvo.nfse.types.SaleService;
+import technology.corvo.nfse.types.UpdateNfeSettings;
 import technology.corvo.nfse.types.InvoiceBatchItem;
 import technology.corvo.nfse.types.InvoiceCancelParams;
 import technology.corvo.nfse.types.InvoiceCreateParams;
@@ -40,7 +52,7 @@ import technology.corvo.nfse.types.UpsertFiscalProfile;
 import technology.corvo.nfse.types.WebhookCreateParams;
 
 /**
- * Contract coverage: loads the vendored {@code openapi.json} (contract 0.3.0, 94 operations) and checks that every
+ * Contract coverage: loads the vendored {@code openapi.json} (contract 0.4.0, 111 operations) and checks that every
  * {@code operationId} is implemented and that calling the SDK method sends the HTTP method and path
  * the contract declares, with the {@code x-api-key} header, the required query parameters and the
  * {@code Idempotency-Key} header on the operations that take it.
@@ -73,6 +85,15 @@ class OperationCoverageTest extends TestHarness {
 	private static InvoiceCreateParams invoice() {
 		return InvoiceCreateParams.of(null, InvoiceCreateParams.Service.ofDescription("x"), 10.0, "2026-11-24")
 				.withCompanyId(ID);
+	}
+
+	private static NfeInvoiceParams nfe() {
+		return NfeInvoiceParams.of(
+				ID,
+				NfeRecipient.nonContributor("12345678909", "Maria da Silva",
+						new NfeAddress("Rua das Flores", "10", "Centro", "01001000", "3550308", "Sao Paulo", "SP")),
+				List.of(NfeItem.of("SKU1", "Camiseta", "61091000", "5102", "UN", 2, 10)),
+				List.of(NfePayment.of("17", 20)));
 	}
 
 	static {
@@ -209,6 +230,32 @@ class OperationCoverageTest extends TestHarness {
 		op("webhookDeliveries_list", "webhooks().deliveries().list", c -> c.webhooks().deliveries().list(24, "test", 10, "c1"));
 		op("webhookDeliveries_retry", "webhooks().deliveries().retry", c -> c.webhooks().deliveries().retry(ID));
 		op("webhookDeliveries_stats", "webhooks().deliveries().stats", c -> c.webhooks().deliveries().stats(24, "test"));
+		op("dpsSequence_check", "dpsSequence().check", c -> c.dpsSequence().check(ID));
+		op("dpsSequence_confirm", "dpsSequence().confirm", c -> c.dpsSequence().confirm(ID, 120L));
+		op("companies_getNfeSettings", "companies().getNfeSettings", c -> c.companies().getNfeSettings(ID));
+		op("companies_updateNfeSettings", "companies().updateNfeSettings",
+				c -> c.companies().updateNfeSettings(ID, UpdateNfeSettings.ofStateRegistration("110042490114")));
+		op("integrationOperations_listPending", "integrations().operations().listPending",
+				c -> c.integrations().operations().listPending("test", 10));
+		op("integrationOperations_get", "integrations().operations().get",
+				c -> c.integrations().operations().get(ID));
+		op("integrationOperations_ignore", "integrations().operations().ignore",
+				c -> c.integrations().operations().ignore(ID, "venda de teste"));
+		op("integrationOperations_resolve", "integrations().operations().resolve",
+				c -> c.integrations().operations().resolve(ID,
+						ResolveOperation.of(SaleCustomer.ofTaxId("12345678909"), new SaleService("010101", "x"))));
+		op("invoices_resubmit", "invoices().resubmit", c -> c.invoices().resubmit(ID, nfe()));
+		op("invoices_correct", "invoices().correct",
+				c -> c.invoices().correct(ID, "Corrigir o endereco de entrega para Rua das Flores, 20"));
+		op("invoices_discard", "invoices().discard", c -> c.invoices().discard(ID));
+		op("invoices_sync", "invoices().sync", c -> c.invoices().sync(ID));
+		op("invoices_getByExternalId", "invoices().getByExternalId", c -> c.invoices().getByExternalId("pedido-1"));
+		op("invoices_listInutilizations", "invoices().listInutilizations",
+				c -> c.invoices().listInutilizations("nfe", ID, "pending", 10, "c1"));
+		op("invoices_createInutilization", "invoices().createInutilization",
+				c -> c.invoices().createInutilization(InutilizeParams.nfe(ID, 1, 10, 12, "Numeracao pulada por falha"), "key-1"));
+		op("invoices_numberGaps", "invoices().numberGaps", c -> c.invoices().numberGaps("nfe", ID));
+		op("invoices_validate", "invoices().validate", c -> c.invoices().validate(nfe(), true));
 	}
 
 	private static JsonNode spec() throws IOException {
@@ -232,9 +279,9 @@ class OperationCoverageTest extends TestHarness {
 	}
 
 	@Test
-	void theContractIsVersion030With94Operations() throws Exception {
-		assertThat(spec().get("info").get("version").asText()).isEqualTo("0.3.0");
-		assertThat(operations()).hasSize(94);
+	void theContractIsVersion040With111Operations() throws Exception {
+		assertThat(spec().get("info").get("version").asText()).isEqualTo("0.4.0");
+		assertThat(operations()).hasSize(111);
 	}
 
 	@Test

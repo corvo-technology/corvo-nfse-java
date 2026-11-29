@@ -24,7 +24,12 @@ public final class ServiceFavoritesResource {
 		return http.requestList(HttpMethod.GET, base(companyId), null, null, ServiceFavorite.class);
 	}
 
-	/** Saves a favorite service. */
+	/** Lists the favorites of one {@code kind}: {@code service} (NFS-e) or {@code product} (NF-e and NFC-e items). */
+	public CompletableFuture<Result<List<ServiceFavorite>>> list(String companyId, String kind) {
+		return http.requestList(HttpMethod.GET, base(companyId), null, Query.of("kind", kind), ServiceFavorite.class);
+	}
+
+	/** Saves a favorite: a service, or a product with {@code kind = "product"}. */
 	public CompletableFuture<Result<ServiceFavorite>> create(String companyId, CreateServiceFavorite params) {
 		return http.request(HttpMethod.POST, base(companyId), params, null, null, UnwrapMode.DATA,
 				ServiceFavorite.class);

@@ -2,6 +2,10 @@ package technology.corvo.nfse.types;
 
 import java.util.Map;
 
+/**
+ * An NFS-e. {@code type} is {@code "nfse"} (it can be absent on older answers). NF-e and NFC-e are {@link Nfe}; use
+ * {@code invoices().getDocument} when the type is not known.
+ */
 public record Invoice(
 	String accessKey,
 	Double amount,
@@ -46,6 +50,7 @@ public record Invoice(
 	String substitutionDescription,
 	Map<String, Object> taxSnapshot,
 	String tenantId,
+	String type,
 	String updatedAt) {
 
 	/**

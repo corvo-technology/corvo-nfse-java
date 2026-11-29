@@ -13,7 +13,9 @@ import technology.corvo.nfse.transport.UnwrapMode;
 import technology.corvo.nfse.types.Company;
 import technology.corvo.nfse.types.CompanyCreateParams;
 import technology.corvo.nfse.types.CompanyUpdateParams;
+import technology.corvo.nfse.types.NfeSettings;
 import technology.corvo.nfse.types.Paginated;
+import technology.corvo.nfse.types.UpdateNfeSettings;
 
 /** Companies (emitters) operations. */
 public final class CompaniesResource {
@@ -62,6 +64,41 @@ public final class CompaniesResource {
 	 */
 	public Stream<Company> iterate(Integer limit, String cursor) {
 		return http.iterate(BASE, listQuery(limit, cursor), UnwrapMode.DATA, Company.class);
+	}
+
+	/**
+	 * The NF-e/NFC-e settings of a company and {@code missing}, what it still lacks to issue. {@code readiness}
+	 * is the last answer kept; use {@link #getNfeSettings(String, boolean)} to ask the SEFAZ now.
+	 */
+	public CompletableFuture<Result<NfeSettings>> getNfeSettings(String id) {
+		return getNfeSettings(id, false);
+	}
+
+	/**
+	 * Same, and with {@code checkSefaz} asks the SEFAZ "Consulta Cadastro" now (which state registrations the
+	 * CNPJ has and whether they are enabled); the answer is reused for 1 minute per company.
+	 */
+	public CompletableFuture<Result<NfeSettings>> getNfeSettings(String id, boolean checkSefaz) {
+		return http.request(
+				HttpMethod.GET, BASE + "/" + encode(id) + "/nfe-settings", null,
+				checkSefaz ? Query.of("check", "sefaz") : null, null, UnwrapMode.DATA, NfeSettings.class);
+	}
+
+	/**
+	 * Sets the NF-e/NFC-e settings (state registration, series, Simples defaults, {@code pCredSN}); only
+	 * non-null fields are sent. {@code registrationWarning} in the answer says the IE just saved will be refused.
+	 */
+	public CompletableFuture<Result<NfeSettings>> updateNfeSettings(String id, UpdateNfeSettings params) {
+		return http.request(
+				HttpMethod.PUT, BASE + "/" + encode(id) + "/nfe-settings", params, null, null, UnwrapMode.DATA,
+				NfeSettings.class);
+	}
+
+	/** Same with a raw body that keeps {@code null} values ({@code "pCredSN": null} clears the credit rate). */
+	public CompletableFuture<Result<NfeSettings>> updateNfeSettings(String id, Map<String, Object> patch) {
+		return http.request(
+				HttpMethod.PUT, BASE + "/" + encode(id) + "/nfe-settings", patch, null, null, UnwrapMode.DATA,
+				NfeSettings.class);
 	}
 
 	static Map<String, Object> listQuery(Integer limit, String cursor) {

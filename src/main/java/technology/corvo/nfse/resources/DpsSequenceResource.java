@@ -5,6 +5,8 @@ import technology.corvo.nfse.transport.HttpMethod;
 import technology.corvo.nfse.transport.HttpTransport;
 import technology.corvo.nfse.transport.Result;
 import technology.corvo.nfse.transport.UnwrapMode;
+import technology.corvo.nfse.types.ConfirmDpsNumbering;
+import technology.corvo.nfse.types.DpsNumberingCheck;
 import technology.corvo.nfse.types.DpsSequence;
 import technology.corvo.nfse.types.SetDpsSequence;
 
@@ -34,6 +36,25 @@ public final class DpsSequenceResource {
 	/** Same as {@link #set(String, SetDpsSequence)} for a whole number. */
 	public CompletableFuture<Result<DpsSequence>> set(String companyId, long lastNumber) {
 		return set(companyId, new SetDpsSequence((double) lastNumber));
+	}
+
+	/**
+	 * Checks the numbering with the government: which numbers, from the next one on, it already has, and the
+	 * first number that is free for sure.
+	 */
+	public CompletableFuture<Result<DpsNumberingCheck>> check(String companyId) {
+		return http.request(HttpMethod.POST, path(companyId) + "/check", null, null, null, UnwrapMode.DATA,
+				DpsNumberingCheck.class);
+	}
+
+	/**
+	 * Confirms the numbering. With {@code lastNumber} (the last DPS number already used) the next note takes the
+	 * following one; with {@code null} the numbering stays as it is.
+	 */
+	public CompletableFuture<Result<DpsSequence>> confirm(String companyId, Long lastNumber) {
+		return http.request(HttpMethod.POST, path(companyId) + "/confirm",
+				lastNumber == null ? null : new ConfirmDpsNumbering(lastNumber), null, null, UnwrapMode.DATA,
+				DpsSequence.class);
 	}
 
 	private static String path(String companyId) {
