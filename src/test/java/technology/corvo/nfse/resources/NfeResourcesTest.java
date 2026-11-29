@@ -197,12 +197,20 @@ class NfeResourcesTest extends TestHarness {
 	@Test
 	void getByExternalIdEncodesTheValueAndKeepsTheErrors() throws Exception {
 		enqueueJson(200, "{\"data\":" + NFE_JSON + "}");
-		enqueueJson(409, "{\"statusCode\":409,\"code\":\"EXTERNAL_ID_AMBIGUOUS\",\"message\":\"two\"}");
+		enqueueJson(409, "{\"statusCode\":409,\"code\":\"EXTERNAL_ID_AMBIGUOUS\",\"message\":\"two\",\"details\":["
+						+ "{\"id\":\"d_1\",\"type\":\"nfe\",\"status\":\"homologada\",\"createdAt\":\"2026-11-01T10:00:00.000Z\"},"
+						+ "{\"id\":\"d_2\",\"type\":\"nfse\",\"status\":\"authorized\",\"createdAt\":\"2026-11-02T10:00:00.000Z\"}]}");
 		enqueueJson(404, "{\"statusCode\":404,\"code\":\"ERROR_NOT_FOUND\",\"message\":\"none\"}");
 		assertThat(await(corvo().invoices().getByExternalId("pedido/1 a")).isNfe()).isTrue();
 		assertThat(takeRequest().getPath()).isEqualTo("/v1/invoices/external/pedido%2F1%20a");
 		Result<InvoiceDocument> ambiguous = corvo().invoices().getByExternalId("x").get(5, TimeUnit.SECONDS);
-		assertThat(((Result.Err<InvoiceDocument>) ambiguous).error().code()).isEqualTo("EXTERNAL_ID_AMBIGUOUS");
+		CorvoApiError ambiguousError = ((Result.Err<InvoiceDocument>) ambiguous).error();
+		assertThat(ambiguousError.code()).isEqualTo("EXTERNAL_ID_AMBIGUOUS");
+		assertThat(ambiguousError.details()).isEmpty();
+		assertThat(ambiguousError.matches())
+				.containsExactly(
+						new CorvoApiError.Match("d_1", "nfe", "homologada", "2026-11-01T10:00:00.000Z"),
+						new CorvoApiError.Match("d_2", "nfse", "authorized", "2026-11-02T10:00:00.000Z"));
 		Result<InvoiceDocument> missing = corvo().invoices().getByExternalId("y").get(5, TimeUnit.SECONDS);
 		assertThat(((Result.Err<InvoiceDocument>) missing).error().status()).isEqualTo(404);
 	}

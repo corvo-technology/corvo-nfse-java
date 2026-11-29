@@ -26,9 +26,16 @@ public class CorvoApiError extends RuntimeException {
 	/** A single field-level validation problem, as reported by the API. */
 	public record Detail(String field, String code, String message) {}
 
+	/**
+	 * One invoice that shares the {@code externalId} of a {@code getByExternalId} call that answered
+	 * {@code 409 EXTERNAL_ID_AMBIGUOUS}.
+	 */
+	public record Match(String id, String type, String status, String createdAt) {}
+
 	private final int status;
 	private final String code;
 	private final List<Detail> details;
+	private final List<Match> matches;
 	private final String requestId;
 	private final Integer retryAfter;
 
@@ -39,10 +46,22 @@ public class CorvoApiError extends RuntimeException {
 			List<Detail> details,
 			String requestId,
 			Integer retryAfter) {
+		this(status, code, message, details, null, requestId, retryAfter);
+	}
+
+	public CorvoApiError(
+			int status,
+			String code,
+			String message,
+			List<Detail> details,
+			List<Match> matches,
+			String requestId,
+			Integer retryAfter) {
 		super(message);
 		this.status = status;
 		this.code = code;
 		this.details = details == null ? List.of() : List.copyOf(details);
+		this.matches = matches == null ? List.of() : List.copyOf(matches);
 		this.requestId = requestId;
 		this.retryAfter = retryAfter;
 	}
@@ -60,6 +79,13 @@ public class CorvoApiError extends RuntimeException {
 	/** Field-level validation details; empty when the server reported none. */
 	public List<Detail> details() {
 		return details;
+	}
+
+	/**
+	 * The invoices that share the reference, on {@code 409 EXTERNAL_ID_AMBIGUOUS}; empty on any other error.
+	 */
+	public List<Match> matches() {
+		return matches;
 	}
 
 	/** Server request id (body {@code requestId} or {@code X-Request-Id} header); {@code null} if absent. */

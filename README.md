@@ -225,7 +225,7 @@ NfeAccepted accepted = ((Result.Ok<NfeCreateResult>) corvo.invoices().createNfce
         .data().accepted();
 ```
 
-Find a note by your own reference with an exact match (`404` when there is none, `409 EXTERNAL_ID_AMBIGUOUS` when more than one note has it; then use `list` with the `externalId` filter, which works for every type):
+Find a note by your own reference with an exact match (`404` when there is none, `409 EXTERNAL_ID_AMBIGUOUS` when more than one note has it; the error then carries `error.matches()`, a list of `id`, `type`, `status` and `createdAt`; you can also use `list` with the `externalId` filter, which works for every type):
 
 ```java
 Result<InvoiceDocument> found = corvo.invoices().getByExternalId("pedido-1001").join();
