@@ -381,7 +381,7 @@ public final class HttpTransport {
 		List<CorvoApiError.Match> matches = null;
 		JsonNode detailsNode = parsed == null ? null : parsed.get("details");
 		if (detailsNode != null && detailsNode.isArray()) {
-			if ("EXTERNAL_ID_AMBIGUOUS".equals(code)) {
+			if ("EXTERNAL_ID_AMBIGUOUS".equals(code) || "ERROR_EXTERNAL_ID_AMBIGUOUS".equals(code)) {
 				List<CorvoApiError.Match> parsedMatches = new ArrayList<>();
 				for (JsonNode match : detailsNode) {
 					parsedMatches.add(

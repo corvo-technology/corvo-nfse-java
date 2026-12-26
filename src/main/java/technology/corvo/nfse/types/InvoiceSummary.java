@@ -16,4 +16,46 @@ public record InvoiceSummary(
 	String amount,
 	String externalId,
 	String issuedAt,
-	String createdAt) {}
+	String createdAt,
+	String customerName,
+	String description,
+	Integer itemCount,
+	String scheduledFor,
+	String portalFlag,
+	String errorCode,
+	String errorMessage) {
+
+	/** The components before contract 0.6.0; kept so callers of the previous constructor still compile. */
+	public InvoiceSummary(
+			String id,
+			String type,
+			String companyId,
+			String environment,
+			String status,
+			Long number,
+			String accessKey,
+			String amount,
+			String externalId,
+			String issuedAt,
+			String createdAt) {
+		this(
+				id,
+				type,
+				companyId,
+				environment,
+				status,
+				number,
+				accessKey,
+				amount,
+				externalId,
+				issuedAt,
+				createdAt,
+				null,
+				null,
+				null,
+				null,
+				null,
+				null,
+				null);
+	}
+}

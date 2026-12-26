@@ -11,8 +11,10 @@ import technology.corvo.nfse.transport.HttpTransport;
 import technology.corvo.nfse.transport.Result;
 import technology.corvo.nfse.transport.UnwrapMode;
 import technology.corvo.nfse.types.Company;
+import technology.corvo.nfse.types.CompanyBatchResult;
 import technology.corvo.nfse.types.CompanyCreateParams;
 import technology.corvo.nfse.types.CompanyUpdateParams;
+import technology.corvo.nfse.types.CreateCompaniesBatch;
 import technology.corvo.nfse.types.NfeSettings;
 import technology.corvo.nfse.types.Paginated;
 import technology.corvo.nfse.types.UpdateNfeSettings;
@@ -45,6 +47,24 @@ public final class CompaniesResource {
 				HttpMethod.PATCH, BASE + "/" + encode(id), params, null, null, UnwrapMode.DATA, Company.class);
 	}
 
+	/**
+	 * Same with a raw body that keeps {@code null} values: {@code "certificateId": null} detaches the office
+	 * certificate and {@code "openingDate": null} removes the date.
+	 */
+	public CompletableFuture<Result<Company>> updateFields(String id, Map<String, Object> patch) {
+		return http.request(
+				HttpMethod.PATCH, BASE + "/" + encode(id), patch, null, null, UnwrapMode.DATA, Company.class);
+	}
+
+	/**
+	 * Registers up to 100 companies from their CNPJ (office mode only); each row of the answer says
+	 * whether it was created, already existed or failed.
+	 */
+	public CompletableFuture<Result<CompanyBatchResult>> createBatch(CreateCompaniesBatch params) {
+		return http.request(
+				HttpMethod.POST, BASE + "/batch", params, null, null, UnwrapMode.DATA, CompanyBatchResult.class);
+	}
+
 	/** Deletes a company. 204 responses yield {@code Ok(null)}. */
 	public CompletableFuture<Result<Void>> remove(String id) {
 		return http.request(
@@ -64,6 +84,23 @@ public final class CompaniesResource {
 	 */
 	public Stream<Company> iterate(Integer limit, String cursor) {
 		return http.iterate(BASE, listQuery(limit, cursor), UnwrapMode.DATA, Company.class);
+	}
+
+	/**
+	 * Lists one page of companies with a power-of-attorney status of the office mode: {@code ok}, {@code
+	 * problem} or {@code unknown}.
+	 */
+	public CompletableFuture<Result<Paginated<Company>>> list(Integer limit, String cursor, String proxyStatus) {
+		Map<String, Object> query = listQuery(limit, cursor);
+		query.put("proxyStatus", proxyStatus);
+		return http.list(BASE, query, UnwrapMode.DATA, Company.class);
+	}
+
+	/** Walks every page of companies of one {@code proxyStatus} (same exception to the never-throw rule). */
+	public Stream<Company> iterate(Integer limit, String cursor, String proxyStatus) {
+		Map<String, Object> query = listQuery(limit, cursor);
+		query.put("proxyStatus", proxyStatus);
+		return http.iterate(BASE, query, UnwrapMode.DATA, Company.class);
 	}
 
 	/**

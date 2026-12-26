@@ -23,6 +23,9 @@ import technology.corvo.nfse.resources.IntegrationsResource;
 import technology.corvo.nfse.resources.FiscalPortalResource;
 import technology.corvo.nfse.resources.InvoicesResource;
 import technology.corvo.nfse.resources.PlansResource;
+import technology.corvo.nfse.resources.SettingsResource;
+import technology.corvo.nfse.resources.NfeMarketplacesResource;
+import technology.corvo.nfse.resources.MeiLimitResource;
 import technology.corvo.nfse.resources.WebhooksResource;
 import technology.corvo.nfse.transport.HttpTransport;
 
@@ -68,6 +71,10 @@ public final class Corvo {
 	private final IntegrationsResource integrations;
 	private final FiscalPortalResource fiscalPortal;
 
+	private final MeiLimitResource meiLimit;
+	private final SettingsResource settings;
+	private final NfeMarketplacesResource nfeMarketplaces;
+
 	private Corvo(HttpTransport http) {
 		this.companies = new CompaniesResource(http);
 		this.certificates = new CertificatesResource(http);
@@ -89,14 +96,17 @@ public final class Corvo {
 		this.imports = new ImportsResource(http);
 		this.integrations = new IntegrationsResource(http);
 		this.fiscalPortal = new FiscalPortalResource(http);
+		this.settings = new SettingsResource(http);
+		this.nfeMarketplaces = new NfeMarketplacesResource(http);
+		this.meiLimit = new MeiLimitResource(http);
 	}
 
-	/** Companies (emitters): create, get, update, remove, list, iterate. */
+	/** Companies (emitters): create, createBatch, get, update, updateFields, remove, list, iterate. */
 	public CompaniesResource companies() {
 		return companies;
 	}
 
-	/** Fiscal certificates: upload, list, remove. */
+	/** Fiscal certificates: upload, list, remove; office: listOffice, uploadOffice, replaceOffice, removeOffice. */
 	public CertificatesResource certificates() {
 		return certificates;
 	}
@@ -189,6 +199,21 @@ public final class Corvo {
 	/** Status of the national NFS-e portal. */
 	public FiscalPortalResource fiscalPortal() {
 		return fiscalPortal;
+	}
+
+	/** Yearly MEI limit of a company: get, setManualRevenue. */
+	public MeiLimitResource meiLimit() {
+		return meiLimit;
+	}
+
+	/** Marketplaces of a company: list, save, remove. */
+	public NfeMarketplacesResource nfeMarketplaces() {
+		return nfeMarketplaces;
+	}
+
+	/** Office-mode settings: get, update. */
+	public SettingsResource settings() {
+		return settings;
 	}
 
 	public static Builder builder() {

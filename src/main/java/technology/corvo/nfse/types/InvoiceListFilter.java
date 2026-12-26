@@ -5,9 +5,10 @@ package technology.corvo.nfse.types;
  *
  * @param type {@code nfse} (default), {@code nfe}, {@code nfce} or {@code all}; the methods set it for you
  * @param externalId your own reference, exact match, for every type (it is not unique)
- * @param customerTaxId only invoices of this customer (CPF/CNPJ digits); NFS-e only
+ * @param customerTaxId only invoices of this customer (CPF, or CNPJ, which may be alphanumeric, without
+ *     punctuation); NFS-e only
  * @param origin {@code dashboard}, {@code api}, {@code integration}, {@code schedule} or {@code import};
- *     NFS-e only
+ *     {@code dashboard} and {@code api} are NFS-e only, the others also work with {@code type=all}
  * @param status only this state (the NFS-e or the NF-e vocabulary, depending on {@code type})
  * @param from competence date on or after (ISO 8601)
  * @param to competence date on or before (ISO 8601)

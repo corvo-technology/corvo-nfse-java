@@ -12,11 +12,14 @@ import technology.corvo.nfse.transport.Result;
 import technology.corvo.nfse.transport.UnwrapMode;
 import technology.corvo.nfse.types.Certificate;
 import technology.corvo.nfse.types.Paginated;
+import technology.corvo.nfse.types.ProxyCertificate;
+import technology.corvo.nfse.types.ReplacedProxyCertificate;
 
-/** Fiscal certificate (A1/PKCS#12) operations, scoped to a company. */
+/** Fiscal certificate (A1/PKCS#12) operations: those of a company and the office (proxy) ones. */
 public final class CertificatesResource {
 
 	private static final String BASE = "/companies";
+	private static final String OFFICE = "/certificates";
 
 	private final HttpTransport http;
 
@@ -34,15 +37,10 @@ public final class CertificatesResource {
 	 */
 	public CompletableFuture<Result<Certificate>> upload(
 			String companyId, byte[] file, String password, String fileName) {
-		String effectiveFileName = fileName == null || fileName.isEmpty() ? "certificate.p12" : fileName;
-		String boundary = "corvo-" + UUID.randomUUID();
-		byte[] body = buildMultipart(boundary, file, effectiveFileName, password);
-		HttpTransport.RawBody raw =
-				new HttpTransport.RawBody(body, "multipart/form-data; boundary=" + boundary);
 		return http.request(
 				HttpMethod.POST,
 				BASE + "/" + CompaniesResource.encode(companyId) + "/certificates",
-				raw,
+				multipart(file, password, fileName),
 				null,
 				null,
 				UnwrapMode.DATA,
@@ -70,6 +68,44 @@ public final class CertificatesResource {
 				null,
 				UnwrapMode.DATA,
 				Void.class);
+	}
+
+	/** Lists one page of the office (proxy) certificates. */
+	public CompletableFuture<Result<Paginated<ProxyCertificate>>> listOffice(Integer limit, String cursor) {
+		return http.list(
+				OFFICE, CompaniesResource.listQuery(limit, cursor), UnwrapMode.DATA, ProxyCertificate.class);
+	}
+
+	/** Uploads an office (proxy) certificate; same arguments as {@link #upload}. */
+	public CompletableFuture<Result<ProxyCertificate>> uploadOffice(byte[] file, String password, String fileName) {
+		return http.request(
+				HttpMethod.POST, OFFICE, multipart(file, password, fileName), null, null, UnwrapMode.DATA,
+				ProxyCertificate.class);
+	}
+
+	/** Replaces an office certificate, moving its companies to the new one. */
+	public CompletableFuture<Result<ReplacedProxyCertificate>> replaceOffice(
+			String certificateId, byte[] file, String password, String fileName) {
+		return http.request(
+				HttpMethod.POST, OFFICE + "/" + CompaniesResource.encode(certificateId) + "/replace",
+				multipart(file, password, fileName), null, null, UnwrapMode.DATA, ReplacedProxyCertificate.class);
+	}
+
+	/**
+	 * Removes an office certificate. 204 responses yield {@code Ok(null)}; {@code ERROR_CERTIFICATE_IN_USE}
+	 * while companies use it.
+	 */
+	public CompletableFuture<Result<Void>> removeOffice(String certificateId) {
+		return http.request(
+				HttpMethod.DELETE, OFFICE + "/" + CompaniesResource.encode(certificateId), null, null, null,
+				UnwrapMode.DATA, Void.class);
+	}
+
+	private static HttpTransport.RawBody multipart(byte[] file, String password, String fileName) {
+		String name = fileName == null || fileName.isEmpty() ? "certificate.p12" : fileName;
+		String boundary = "corvo-" + UUID.randomUUID();
+		return new HttpTransport.RawBody(
+				buildMultipart(boundary, file, name, password), "multipart/form-data; boundary=" + boundary);
 	}
 
 	/**

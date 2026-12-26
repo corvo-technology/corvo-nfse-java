@@ -26,6 +26,11 @@ import technology.corvo.nfse.types.CompleteCustomer;
 import technology.corvo.nfse.types.CreateConnection;
 import technology.corvo.nfse.types.CreateServiceFavorite;
 import technology.corvo.nfse.types.CalculateItem;
+import technology.corvo.nfse.types.CompanyBatchItem;
+import technology.corvo.nfse.types.CreateCompaniesBatch;
+import technology.corvo.nfse.types.SaveNfeMarketplace;
+import technology.corvo.nfse.types.SetMeiManualRevenue;
+import technology.corvo.nfse.types.UpdateTenantSettings;
 import technology.corvo.nfse.types.CreateServiceTaxProfile;
 import technology.corvo.nfse.types.InutilizeParams;
 import technology.corvo.nfse.types.NfeInvoiceParams;
@@ -52,7 +57,7 @@ import technology.corvo.nfse.types.UpsertFiscalProfile;
 import technology.corvo.nfse.types.WebhookCreateParams;
 
 /**
- * Contract coverage: loads the vendored {@code openapi.json} (contract 0.4.0, 111 operations) and checks that every
+ * Contract coverage: loads the vendored {@code openapi.json} (contract 0.6.0, 123 operations) and checks that every
  * {@code operationId} is implemented and that calling the SDK method sends the HTTP method and path
  * the contract declares, with the {@code x-api-key} header, the required query parameters and the
  * {@code Idempotency-Key} header on the operations that take it.
@@ -256,6 +261,25 @@ class OperationCoverageTest extends TestHarness {
 				c -> c.invoices().createInutilization(InutilizeParams.nfe(ID, 1, 10, 12, "Numeracao pulada por falha"), "key-1"));
 		op("invoices_numberGaps", "invoices().numberGaps", c -> c.invoices().numberGaps("nfe", ID));
 		op("invoices_validate", "invoices().validate", c -> c.invoices().validate(nfe(), true));
+		op("certificates_listOffice", "certificates().listOffice", c -> c.certificates().listOffice(10, "c1"));
+		op("certificates_uploadOffice", "certificates().uploadOffice",
+				c -> c.certificates().uploadOffice(new byte[] {1}, "pw", "cert.p12"));
+		op("certificates_replaceOffice", "certificates().replaceOffice",
+				c -> c.certificates().replaceOffice(ID, new byte[] {1}, "pw", "cert.p12"));
+		op("certificates_removeOffice", "certificates().removeOffice", c -> c.certificates().removeOffice(ID));
+		op("companies_createBatch", "companies().createBatch",
+				c -> c.companies().createBatch(
+						new CreateCompaniesBatch(List.of(CompanyBatchItem.of("11222333000181")), null)));
+		op("meiLimit_get", "meiLimit().get", c -> c.meiLimit().get(ID, 2026));
+		op("meiLimit_setManualRevenue", "meiLimit().setManualRevenue",
+				c -> c.meiLimit().setManualRevenue(ID, new SetMeiManualRevenue(2026, 1000.0)));
+		op("nfeMarketplaces_list", "nfeMarketplaces().list", c -> c.nfeMarketplaces().list(ID));
+		op("nfeMarketplaces_save", "nfeMarketplaces().save",
+				c -> c.nfeMarketplaces().save(ID, new SaveNfeMarketplace("Loja", "11222333000181", "seller-1")));
+		op("nfeMarketplaces_delete", "nfeMarketplaces().remove", c -> c.nfeMarketplaces().remove(ID, ID));
+		op("settings_get", "settings().get", c -> c.settings().get());
+		op("settings_update", "settings().update",
+				c -> c.settings().update(new UpdateTenantSettings(true, null)));
 	}
 
 	private static JsonNode spec() throws IOException {
@@ -279,9 +303,9 @@ class OperationCoverageTest extends TestHarness {
 	}
 
 	@Test
-	void theContractIsVersion040With111Operations() throws Exception {
-		assertThat(spec().get("info").get("version").asText()).isEqualTo("0.4.0");
-		assertThat(operations()).hasSize(111);
+	void theContractIsVersion060With123Operations() throws Exception {
+		assertThat(spec().get("info").get("version").asText()).isEqualTo("0.6.0");
+		assertThat(operations()).hasSize(123);
 	}
 
 	@Test

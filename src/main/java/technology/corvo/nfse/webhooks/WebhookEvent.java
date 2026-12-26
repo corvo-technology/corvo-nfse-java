@@ -3,7 +3,7 @@ package technology.corvo.nfse.webhooks;
 import java.util.List;
 
 /**
- * The event types of the contract (contract 0.4.0), for {@code WebhookCreateParams.events} and for telling
+ * The event types of the contract (contract 0.6.0), for {@code WebhookCreateParams.events} and for telling
  * deliveries apart. The list can grow: treat an unknown {@code eventType} as an event you do not handle.
  */
 public final class WebhookEvent {

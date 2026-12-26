@@ -16,6 +16,9 @@ import java.util.List;
  * @param competenceDate only with {@code options.type} {@code SCHEDULE} or {@code RECURRING}: the day of
  *     the first run, from tomorrow on
  * @param options only to schedule; an NFC-e cannot be scheduled
+ * @param indPres buyer presence: {@code 1} in person, {@code 2} internet, {@code 3} phone, {@code 4} delivery,
+ *     {@code 5} in person outside the store, {@code 9} other; default {@code 2} with an intermediary, else 1
+ * @param intermediary the marketplace of the sale; not allowed with {@code indPres} 5
  */
 public record NfeInvoiceParams(
 	String companyId,
@@ -30,7 +33,19 @@ public record NfeInvoiceParams(
 	Integer tpImp,
 	Integer finNfe,
 	String competenceDate,
-	Options options) implements ProductInvoiceParams {
+	Options options,
+	Integer indPres,
+	NfeIntermediary intermediary) implements ProductInvoiceParams {
+
+	/** Without {@code indPres} and {@code intermediary}; kept so callers of the previous constructor still compile. */
+	public NfeInvoiceParams(
+		String companyId, String externalId, String natOp, NfeRecipient recipient, List<NfeItem> items,
+		List<NfePayment> payments, Double change, String additionalInfo, Boolean sendEmail, Integer tpImp,
+		Integer finNfe, String competenceDate, Options options) {
+		this(
+			companyId, externalId, natOp, recipient, items, payments, change, additionalInfo, sendEmail, tpImp,
+			finNfe, competenceDate, options, null, null);
+	}
 
 	/** {@code type = "nfe"}. */
 	@Override
@@ -48,25 +63,38 @@ public record NfeInvoiceParams(
 	public NfeInvoiceParams withExternalId(String externalId) {
 		return new NfeInvoiceParams(
 			companyId, externalId, natOp, recipient, items, payments, change, additionalInfo, sendEmail, tpImp,
-			finNfe, competenceDate, options);
+			finNfe, competenceDate, options, indPres, intermediary);
 	}
 
 	public NfeInvoiceParams withNatOp(String natOp) {
 		return new NfeInvoiceParams(
 			companyId, externalId, natOp, recipient, items, payments, change, additionalInfo, sendEmail, tpImp,
-			finNfe, competenceDate, options);
+			finNfe, competenceDate, options, indPres, intermediary);
 	}
 
 	public NfeInvoiceParams withAdditionalInfo(String additionalInfo) {
 		return new NfeInvoiceParams(
 			companyId, externalId, natOp, recipient, items, payments, change, additionalInfo, sendEmail, tpImp,
-			finNfe, competenceDate, options);
+			finNfe, competenceDate, options, indPres, intermediary);
 	}
 
 	public NfeInvoiceParams withSendEmail(boolean sendEmail) {
 		return new NfeInvoiceParams(
 			companyId, externalId, natOp, recipient, items, payments, change, additionalInfo, sendEmail, tpImp,
-			finNfe, competenceDate, options);
+			finNfe, competenceDate, options, indPres, intermediary);
+	}
+
+	public NfeInvoiceParams withIndPres(int indPres) {
+		return new NfeInvoiceParams(
+			companyId, externalId, natOp, recipient, items, payments, change, additionalInfo, sendEmail, tpImp,
+			finNfe, competenceDate, options, indPres, intermediary);
+	}
+
+	/** A sale on a third-party platform. */
+	public NfeInvoiceParams withIntermediary(NfeIntermediary intermediary) {
+		return new NfeInvoiceParams(
+			companyId, externalId, natOp, recipient, items, payments, change, additionalInfo, sendEmail, tpImp,
+			finNfe, competenceDate, options, indPres, intermediary);
 	}
 
 	/** {@code type} is {@code SCHEDULE} (once) or {@code RECURRING} (needs {@code recurrence.frequency}). */

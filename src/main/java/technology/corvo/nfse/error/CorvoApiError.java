@@ -28,7 +28,7 @@ public class CorvoApiError extends RuntimeException {
 
 	/**
 	 * One invoice that shares the {@code externalId} of a {@code getByExternalId} call that answered
-	 * {@code 409 EXTERNAL_ID_AMBIGUOUS}.
+	 * {@code 409 ERROR_EXTERNAL_ID_AMBIGUOUS}.
 	 */
 	public record Match(String id, String type, String status, String createdAt) {}
 
@@ -82,7 +82,7 @@ public class CorvoApiError extends RuntimeException {
 	}
 
 	/**
-	 * The invoices that share the reference, on {@code 409 EXTERNAL_ID_AMBIGUOUS}; empty on any other error.
+	 * The invoices that share the reference, on {@code 409 ERROR_EXTERNAL_ID_AMBIGUOUS}; empty on any other error.
 	 */
 	public List<Match> matches() {
 		return matches;
