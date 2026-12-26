@@ -8,7 +8,7 @@
 - **Webhook signature check** in constant time.
 - Built on `java.net.http.HttpClient` and Jackson. Library only, no CLI.
 
-Full API reference: <https://corvo.tech/en/docs>. OpenAPI contract (0.6.0, 123 operations): <https://corvo.tech/openapi.json>.
+Full API reference: <https://corvo.tech/en/docs>. OpenAPI contract (0.7.0, 128 operations): <https://corvo.tech/openapi.json>.
 
 ## Install
 
@@ -16,7 +16,7 @@ Full API reference: <https://corvo.tech/en/docs>. OpenAPI contract (0.6.0, 123 o
 <dependency>
   <groupId>tech.corvo</groupId>
   <artifactId>corvo-nfse</artifactId>
-  <version>0.6.0</version>
+  <version>0.7.0</version>
 </dependency>
 ```
 
@@ -291,6 +291,35 @@ InvoiceCreateParams export = InvoiceCreateParams.of(
 
 After the invoice is accepted the customer is saved; read it with `customers().get(id)`.
 
+### Workspaces
+
+One workspace for each client of your system, all using your plan. It needs a `full_access` key and a **paid plan** (with a test key too); no new API key is created.
+
+```java
+// 1. Create a workspace for the client (the same externalId again returns the existing one)
+Workspace client = ((Result.Ok<Workspace>) corvo.workspaces().create(
+        CreateWorkspace.of("Cliente Exemplo").withExternalId("cliente-1").withMonthlyLimit(50)).join()).data();
+
+// 2. Store client.id() in your database, next to your client
+// 3. Work in that workspace: register its company (and certificate, in live), then issue
+Corvo forClient = corvo.withWorkspace(client.id()); // cheap; corvo itself is unchanged
+forClient.companies().create(CompanyCreateParams.of("Cliente Exemplo Ltda", "11222333000181", "MEI", "3550308")
+        .withDefaultServiceCode("010101")).join();
+InvoiceCreateParams invoice = InvoiceCreateParams.of(
+                null, InvoiceCreateParams.Service.ofDescription("Consultoria"), 150.0, "2026-12-25")
+        .withCompanyTaxId("11222333000181");
+forClient.invoices().create(invoice, "pedido-2001").join();
+
+// 4. Read the usage of the plan and of each workspace
+corvo.workspaces().usage().join();
+
+// Change the limit, or remove it: absent stays unchanged, null removes
+corvo.workspaces().update(client.id(), UpdateWorkspace.none().withMonthlyLimit(100)).join();
+corvo.workspaces().updateFields(client.id(), Collections.singletonMap("monthlyLimit", null)).join();
+```
+
+`Corvo.builder().workspaceId(id)` sets a default for every call; `withWorkspace(id)` replaces it for one client or one call, and `withoutWorkspace()` goes back to the key's own workspace. The header is never sent by `workspaces()`, `plans()` or `health()`. Something that belongs to another workspace answers `404`. Webhook events carry `workspaceId` (`WebhookEventEnvelope`).
+
 ### Walk every page
 
 ```java
@@ -345,8 +374,9 @@ if (result instanceof Result.Err<Company> err) {
 
 ## Resources
 
-All 123 operations of the contract are covered (`OperationCoverageTest` checks it against `src/test/resources/openapi.json`, and `SchemaCoverageTest` that every schema property has a field).
+All 128 operations of the contract are covered (`OperationCoverageTest` checks it against `src/test/resources/openapi.json`, and `SchemaCoverageTest` that every schema property has a field).
 
+- **workspaces**: create, list, iterate, get, update, updateFields, usage (see [Workspaces](#workspaces))
 - **companies**: create, createBatch, get, update, updateFields, remove, list, iterate, getNfeSettings, updateNfeSettings
 - **certificates**: upload, list, remove; listOffice, uploadOffice, replaceOffice, removeOffice
 - **nfeMarketplaces**: list, save, remove; **meiLimit**: get, setManualRevenue; **settings**: get, update
@@ -368,7 +398,7 @@ Changing plans and the billing portal exist only in the dashboard, so they are n
 
 ## Configuration
 
-`Corvo.builder()` options: `apiKey` (or `CORVO_API_KEY`), `baseUrl` (or `CORVO_BASE_URL`, default `https://api.corvo.tech`), `prefix` (default `v1`), `timeout` (default 30s) and `allowInsecureHttp` (`http://` is only accepted for loopback and private hosts unless enabled). Keys are `corvo_test_...` or `corvo_live_...` and belong to one account and environment; the key decides the environment.
+`Corvo.builder()` options: `apiKey` (or `CORVO_API_KEY`), `baseUrl` (or `CORVO_BASE_URL`, default `https://api.corvo.tech`), `prefix` (default `v1`), `timeout` (default 30s) `workspaceId` (default [workspace](#workspaces) of the calls) and `allowInsecureHttp` (`http://` is only accepted for loopback and private hosts unless enabled). Keys are `corvo_test_...` or `corvo_live_...` and belong to one account and environment; the key decides the environment.
 
 ## Development
 

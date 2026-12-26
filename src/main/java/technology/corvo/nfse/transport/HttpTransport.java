@@ -55,6 +55,14 @@ public final class HttpTransport {
 	private final String baseUrl;
 	private final String prefix;
 	private final Duration timeout;
+	/** Value of the {@code Corvo-Workspace} header; {@code null} sends none. */
+	private final String workspaceId;
+
+	private static final Pattern UUID_PATTERN =
+			Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+
+	/** Route families whose operations do not declare {@code Corvo-Workspace} in the contract. */
+	private static final List<String> NO_WORKSPACE_ROUTES = List.of("/workspaces", "/plans", "/health");
 
 	public HttpTransport(String apiKey, String baseUrl, String prefix, Duration timeout) {
 		this.apiKey = apiKey;
@@ -75,6 +83,32 @@ public final class HttpTransport {
 		// Map and JsonNode bodies are sent exactly as given, null values included: that is how an
 		// update clears a field (for example {"email": null}).
 		this.rawBodyMapper = new ObjectMapper();
+		this.workspaceId = null;
+	}
+
+	private HttpTransport(HttpTransport source, String workspaceId) {
+		this.client = source.client;
+		this.mapper = source.mapper;
+		this.rawBodyMapper = source.rawBodyMapper;
+		this.apiKey = source.apiKey;
+		this.baseUrl = source.baseUrl;
+		this.prefix = source.prefix;
+		this.timeout = source.timeout;
+		this.workspaceId = workspaceId;
+	}
+
+	/**
+	 * A transport that names {@code workspaceId} in the {@code Corvo-Workspace} header, sharing this one's
+	 * {@link HttpClient}, key and settings; this one is not changed.
+	 *
+	 * @param workspaceId the workspace UUID, or {@code null} to send no header
+	 * @throws IllegalArgumentException when {@code workspaceId} is not a UUID
+	 */
+	public HttpTransport withWorkspace(String workspaceId) {
+		if (workspaceId != null && !UUID_PATTERN.matcher(workspaceId).matches()) {
+			throw new IllegalArgumentException("Corvo: workspaceId must be a UUID");
+		}
+		return new HttpTransport(this, workspaceId);
 	}
 
 	public ObjectMapper mapper() {
@@ -291,6 +325,9 @@ public final class HttpTransport {
 		if (idempotencyKey != null && !idempotencyKey.isEmpty()) {
 			builder.header("Idempotency-Key", idempotencyKey);
 		}
+		if (workspaceId != null && takesWorkspace(path)) {
+			builder.header("Corvo-Workspace", workspaceId);
+		}
 		HttpRequest.BodyPublisher publisher = HttpRequest.BodyPublishers.noBody();
 		if (body instanceof RawBody raw) {
 			publisher = HttpRequest.BodyPublishers.ofByteArray(raw.bytes());
@@ -321,6 +358,11 @@ public final class HttpTransport {
 							}
 							return Result.ok(response);
 						});
+	}
+
+	private static boolean takesWorkspace(String path) {
+		return NO_WORKSPACE_ROUTES.stream()
+				.noneMatch(route -> path.equals(route) || path.startsWith(route + "/"));
 	}
 
 	private URI buildUri(String path, Map<String, Object> query) {

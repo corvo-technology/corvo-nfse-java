@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0
+
+Follows the API contract 0.7.0 (128 operations): workspaces.
+
+### Added
+
+- `workspaces()`: `create` (optional `Idempotency-Key`), `list`, `iterate` (filter by `externalId`), `get`, `update`, `updateFields` (sends `null`, to remove `monthlyLimit`) and `usage`. Creating needs a paid plan and returns a workspace, never an API key.
+- `Corvo-Workspace` header: `Corvo.builder().workspaceId(id)`, `corvo.withWorkspace(id)` and `withoutWorkspace()`. Sent only on the operations that declare it.
+- Webhooks: `WebhookEventEnvelope` (the event body, with `workspaceId`) and `WebhookDelivery.workspaceId`.
+- `QuotaStatus.shared`; the `reason` `workspace_limit_reached`; the credit transaction `source` `shared`.
+- Error codes `ERROR_WORKSPACE_*` and `ERROR_ACCOUNT_DELETION_PENDING` arrive in `CorvoApiError.code()` like any other.
+- The API now limits requests to 300 per minute per key and workspace, and 1200 per minute per key.
+
+### Compatibility
+
+- Additive: `QuotaStatus` and `WebhookDelivery` keep a constructor with the previous arguments. Record deconstruction patterns over them would need the new components.
+- Without a workspace, requests are the same as in 0.6.0, apart from the version in `User-Agent: corvo-nfse-java/0.7.0`.
+
 ## 0.6.0
 
 Follows the API contract 0.6.0 (123 operations), including its 0.5.0 changes and the unreleased ones of 2026-12-25.
