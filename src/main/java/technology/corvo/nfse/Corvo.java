@@ -27,6 +27,7 @@ import technology.corvo.nfse.resources.SettingsResource;
 import technology.corvo.nfse.resources.NfeMarketplacesResource;
 import technology.corvo.nfse.resources.MeiLimitResource;
 import technology.corvo.nfse.resources.WebhooksResource;
+import technology.corvo.nfse.resources.WorkspacesResource;
 import technology.corvo.nfse.transport.HttpTransport;
 
 /**
@@ -75,7 +76,12 @@ public final class Corvo {
 	private final SettingsResource settings;
 	private final NfeMarketplacesResource nfeMarketplaces;
 
+	private final WorkspacesResource workspaces;
+	private final HttpTransport http;
+
 	private Corvo(HttpTransport http) {
+		this.http = http;
+		this.workspaces = new WorkspacesResource(http);
 		this.companies = new CompaniesResource(http);
 		this.certificates = new CertificatesResource(http);
 		this.invoices = new InvoicesResource(http);
@@ -99,6 +105,33 @@ public final class Corvo {
 		this.settings = new SettingsResource(http);
 		this.nfeMarketplaces = new NfeMarketplacesResource(http);
 		this.meiLimit = new MeiLimitResource(http);
+	}
+
+	/**
+	 * A client bound to one workspace: every call that accepts {@code Corvo-Workspace} sends this id,
+	 * replacing the builder's default. It is cheap (the HTTP client and the key are shared), immutable and
+	 * thread-safe, and this client is not changed, so it also serves as the per-call form:
+	 * {@code corvo.withWorkspace(id).invoices().create(params, key)}. {@code workspaces()} and the public
+	 * {@code plans()} and {@code health()} never send the header.
+	 *
+	 * @throws IllegalArgumentException when {@code workspaceId} is {@code null} or not a UUID, so that a
+	 *     missing id never turns into a call on the key's own workspace; see {@link #withoutWorkspace()}
+	 */
+	public Corvo withWorkspace(String workspaceId) {
+		if (workspaceId == null) {
+			throw new IllegalArgumentException("Corvo: workspaceId must be a UUID");
+		}
+		return new Corvo(http.withWorkspace(workspaceId));
+	}
+
+	/** A client that sends no {@code Corvo-Workspace}: its calls are about the workspace of the key. */
+	public Corvo withoutWorkspace() {
+		return new Corvo(http.withWorkspace(null));
+	}
+
+	/** Workspaces that use your plan: create, list, iterate, get, update, updateFields, usage. */
+	public WorkspacesResource workspaces() {
+		return workspaces;
 	}
 
 	/** Companies (emitters): create, createBatch, get, update, updateFields, remove, list, iterate. */
@@ -228,6 +261,7 @@ public final class Corvo {
 		private String prefix = DEFAULT_PREFIX;
 		private Duration timeout = HttpTransport.DEFAULT_TIMEOUT;
 		private boolean allowInsecureHttp;
+		private String workspaceId;
 
 		private Builder() {}
 
@@ -261,6 +295,16 @@ public final class Corvo {
 			return this;
 		}
 
+		/**
+		 * Default workspace of every call that accepts the {@code Corvo-Workspace} header. {@code null}
+		 * (the default) sends none, which means the workspace of the key. {@code build()} rejects a value
+		 * that is not a UUID.
+		 */
+		public Builder workspaceId(String workspaceId) {
+			this.workspaceId = workspaceId;
+			return this;
+		}
+
 		public Corvo build() {
 			String effectiveApiKey = firstNonEmpty(apiKey, System.getenv("CORVO_API_KEY"));
 			if (effectiveApiKey == null) {
@@ -271,7 +315,7 @@ public final class Corvo {
 			validateBaseUrl(effectiveBaseUrl, allowInsecureHttp);
 			HttpTransport http =
 					new HttpTransport(effectiveApiKey, effectiveBaseUrl, prefix, timeout);
-			return new Corvo(http);
+			return new Corvo(workspaceId == null ? http : http.withWorkspace(workspaceId));
 		}
 
 		private static void validateBaseUrl(String baseUrl, boolean allowInsecureHttp) {

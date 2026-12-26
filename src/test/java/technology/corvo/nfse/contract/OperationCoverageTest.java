@@ -25,6 +25,8 @@ import technology.corvo.nfse.types.CompanyUpdateParams;
 import technology.corvo.nfse.types.CompleteCustomer;
 import technology.corvo.nfse.types.CreateConnection;
 import technology.corvo.nfse.types.CreateServiceFavorite;
+import technology.corvo.nfse.types.CreateWorkspace;
+import technology.corvo.nfse.types.UpdateWorkspace;
 import technology.corvo.nfse.types.CalculateItem;
 import technology.corvo.nfse.types.CompanyBatchItem;
 import technology.corvo.nfse.types.CreateCompaniesBatch;
@@ -57,10 +59,11 @@ import technology.corvo.nfse.types.UpsertFiscalProfile;
 import technology.corvo.nfse.types.WebhookCreateParams;
 
 /**
- * Contract coverage: loads the vendored {@code openapi.json} (contract 0.6.0, 123 operations) and checks that every
+ * Contract coverage: loads the vendored {@code openapi.json} (contract 0.7.0, 128 operations) and checks that every
  * {@code operationId} is implemented and that calling the SDK method sends the HTTP method and path
- * the contract declares, with the {@code x-api-key} header, the required query parameters and the
- * {@code Idempotency-Key} header on the operations that take it.
+ * the contract declares, with the {@code x-api-key} header, the required query parameters the
+ * {@code Idempotency-Key} header on the operations that take it, and {@code Corvo-Workspace} (the client has a
+ * default workspace) exactly on the operations that declare it.
  *
  * <p>When the API changes, copy the new {@code openapi.json} to {@code src/test/resources/} and this
  * test fails on every operation that is not in the table below yet.
@@ -280,6 +283,13 @@ class OperationCoverageTest extends TestHarness {
 		op("settings_get", "settings().get", c -> c.settings().get());
 		op("settings_update", "settings().update",
 				c -> c.settings().update(new UpdateTenantSettings(true, null)));
+		op("workspaces_create", "workspaces().create",
+				c -> c.workspaces().create(CreateWorkspace.of("Cliente Exemplo"), "key-1"));
+		op("workspaces_list", "workspaces().list", c -> c.workspaces().list(10, "c1", "cliente-1"));
+		op("workspaces_get", "workspaces().get", c -> c.workspaces().get(ID));
+		op("workspaces_update", "workspaces().update",
+				c -> c.workspaces().update(ID, UpdateWorkspace.none().withName("Novo nome")));
+		op("workspaces_usage", "workspaces().usage", c -> c.workspaces().usage());
 	}
 
 	private static JsonNode spec() throws IOException {
@@ -303,9 +313,9 @@ class OperationCoverageTest extends TestHarness {
 	}
 
 	@Test
-	void theContractIsVersion060With123Operations() throws Exception {
-		assertThat(spec().get("info").get("version").asText()).isEqualTo("0.6.0");
-		assertThat(operations()).hasSize(123);
+	void theContractIsVersion070With128Operations() throws Exception {
+		assertThat(spec().get("info").get("version").asText()).isEqualTo("0.7.0");
+		assertThat(operations()).hasSize(128);
 	}
 
 	@Test
@@ -319,7 +329,8 @@ class OperationCoverageTest extends TestHarness {
 
 	@Test
 	void everyOperationSendsTheMethodAndPathOfTheContract() throws Exception {
-		Corvo corvo = Corvo.builder().apiKey(API_KEY).baseUrl(server.url("/").toString()).build();
+		Corvo corvo = Corvo.builder().apiKey(API_KEY).baseUrl(server.url("/").toString()).workspaceId(ID).build();
+		JsonNode spec = spec();
 		for (Operation op : operations()) {
 			enqueueFor(op);
 			Impl impl = TABLE.get(op.id());
@@ -335,16 +346,27 @@ class OperationCoverageTest extends TestHarness {
 			assertThat(request.getPath()).as(op.id() + " path").matches(regex);
 			assertThat(request.getHeader("x-api-key")).as(op.id() + " x-api-key").isEqualTo(API_KEY);
 			assertThat(request.getHeader("User-Agent")).as(op.id() + " user-agent").startsWith("corvo-nfse-java/");
-			for (JsonNode param : op.node().path("parameters")) {
+			boolean takesWorkspace = false;
+			for (JsonNode declared : op.node().path("parameters")) {
+				JsonNode param = resolve(spec, declared);
+				takesWorkspace |= "Corvo-Workspace".equals(param.path("name").asText());
 				if ("query".equals(param.path("in").asText()) && param.path("required").asBoolean()) {
 					String name = param.get("name").asText();
 					assertThat(request.getRequestUrl().queryParameter(name)).as(op.id() + " ?" + name).isNotNull();
 				}
-				if (param.path("$ref").asText().endsWith("/IdempotencyKey")) {
+				if ("Idempotency-Key".equals(param.path("name").asText())) {
 					assertThat(request.getHeader("Idempotency-Key")).as(op.id() + " Idempotency-Key").isEqualTo("key-1");
 				}
 			}
+			assertThat(request.getHeader("Corvo-Workspace"))
+					.as(op.id() + " Corvo-Workspace")
+					.isEqualTo(takesWorkspace ? ID : null);
 		}
+	}
+
+	private static JsonNode resolve(JsonNode spec, JsonNode param) {
+		String ref = param.path("$ref").asText();
+		return ref.isEmpty() ? param : spec.at(ref.substring(1));
 	}
 
 	private void enqueueFor(Operation op) {

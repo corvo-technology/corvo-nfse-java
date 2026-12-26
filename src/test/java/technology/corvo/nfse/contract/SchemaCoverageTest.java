@@ -26,6 +26,7 @@ class SchemaCoverageTest {
 	/** Schemas whose record has another name. */
 	private static final Map<String, String> RENAMED = Map.ofEntries(
 			Map.entry("ApiError", "technology.corvo.nfse.error.CorvoApiError"),
+			Map.entry("WebhookEvent", "WebhookEventEnvelope"),
 			Map.entry("CompanyAddress", "CompanyAddressInput"),
 			Map.entry("CreateCompany", "CompanyCreateParams"),
 			Map.entry("UpdateCompany", "CompanyUpdateParams"),
