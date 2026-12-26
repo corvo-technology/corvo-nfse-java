@@ -40,7 +40,7 @@ class NewResourcesTest extends TestHarness {
 		assertThat(pom).contains("<version>" + Version.VERSION + "</version>");
 		enqueueJson(200, "{\"data\":{\"available\":true}}");
 		await(corvo().fiscalPortal().status());
-		assertThat(takeRequest().getHeader("User-Agent")).isEqualTo("corvo-nfse-java/0.4.0");
+		assertThat(takeRequest().getHeader("User-Agent")).isEqualTo("corvo-nfse-java/0.6.0");
 	}
 
 	@Test

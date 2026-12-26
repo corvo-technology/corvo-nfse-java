@@ -369,7 +369,7 @@ public final class InvoicesResource {
 
 	/**
 	 * Fetches an invoice of any type by your own reference ({@code externalId}), exact match. Answers {@code 404}
-	 * when there is none and {@code 409 EXTERNAL_ID_AMBIGUOUS} when more than one note has it (then use
+	 * when there is none and {@code 409 ERROR_EXTERNAL_ID_AMBIGUOUS} when more than one note has it (then use
 	 * {@code list} with the {@code externalId} filter).
 	 */
 	public CompletableFuture<Result<InvoiceDocument>> getByExternalId(String externalId) {

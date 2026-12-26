@@ -11,7 +11,7 @@ import technology.corvo.nfse.types.Paginated;
 import technology.corvo.nfse.types.SavedCustomer;
 import technology.corvo.nfse.types.UpdateCustomer;
 
-/** Saved customers (tomadores), keyed by CPF or CNPJ. */
+/** Saved customers (tomadores), keyed by CPF or CNPJ (which may be alphanumeric), or by id. */
 public final class CustomersResource {
 
 	private static final String BASE = "/customers";
@@ -23,8 +23,8 @@ public final class CustomersResource {
 	}
 
 	/**
-	 * Lists one page of saved customers, most recently used first. {@code search} filters by name or
-	 * tax id. The cursor is the offset of the next page: pass it back untouched.
+	 * Lists one page of saved customers, most recently used first. {@code search} filters by name,
+	 * tax id, the start of the NIF or part of the e-mail. The cursor is the offset of the next page: pass it back untouched.
 	 */
 	public CompletableFuture<Result<Paginated<SavedCustomer>>> search(
 			String search, Integer limit, String cursor) {
@@ -43,7 +43,7 @@ public final class CustomersResource {
 				UnwrapMode.NONE, SavedCustomer.class);
 	}
 
-	/** Fetches a saved customer by CPF or CNPJ. */
+	/** Fetches a saved customer by CPF, CNPJ or {@code id} (the only key of a customer abroad). */
 	public CompletableFuture<Result<SavedCustomer>> get(String taxId) {
 		return http.request(HttpMethod.GET, path(taxId), null, null, null, UnwrapMode.DATA, SavedCustomer.class);
 	}

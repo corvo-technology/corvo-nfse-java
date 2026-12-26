@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0
+
+Follows the API contract 0.6.0 (123 operations), including its 0.5.0 changes and the unreleased ones of 2026-12-25.
+
+### Added
+
+- 12 operations. Office mode: `certificates().listOffice`, `uploadOffice`, `replaceOffice`, `removeOffice`, `companies().createBatch`, `settings().get` and `update`. NF-e marketplaces: `nfeMarketplaces().list`, `save`, `remove`. MEI limit: `meiLimit().get` and `setManualRevenue`.
+- `companies().list` and `iterate` filter by `proxyStatus`; `companies().updateFields(id, map)` sends `null` values (`certificateId`, `openingDate`).
+- NF-e: `indPres` and `intermediary` (`NfeInvoiceParams.withIndPres`, `withIntermediary`).
+- Service export: `ForeignTrade` on `InvoiceCreateParams.Service` and `ServiceSnapshot`; customer address `number`, `district`, `complement`, `cityCode`.
+- New fields: `Company` (`certificateId`, `dpsSeries`, `openingDate`, `proxyStatus`, `proxyCheckedAt`, `proxyLastError`), `Certificate.purpose`, `CnpjProfile.openingDate`, `Invoice` (`certificate`, `authorizedBy`, `warnings`), `NfeAccepted.warnings`, `NfeValidation.warnings`, `InvoiceSummary` (`customerName`, `description`, `itemCount`, `scheduledFor`, `portalFlag`, `errorCode`, `errorMessage`), `SavedCustomer` (`id`, `foreign`), service tax profiles (`approximateTaxRates`, `pisCofinsCst`), `IntegrationOperationDetail.remembersCustomer`, `SetDpsSequence.series`, `openingDate` and `dpsSeries` on company creation.
+- `SchemaCoverageTest`: every schema property of the contract has a field.
+
+### Fixed
+
+- `error.matches()` is filled for `ERROR_EXTERNAL_ID_AMBIGUOUS`, the code the contract declares (only the code without prefix was recognized).
+
+### Compatibility
+
+- Records that gained components keep a constructor with the previous arguments. Record deconstruction patterns over them would need the new components.
+- `Certificate.companyId` is `null` for an office certificate and `SavedCustomer.taxId` for a customer abroad.
+- `User-Agent: corvo-nfse-java/0.6.0`.
+
 ## 0.4.0
 
 Follows the API contract 0.4.0 (111 operations, `openapi.json`): NF-e (model 55) and NFC-e (model 65) next to the NFS-e, plus the other additions of the contract. Additive: no public method was removed or renamed.

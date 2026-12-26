@@ -3,6 +3,7 @@ package technology.corvo.nfse.types;
 import java.util.List;
 
 public record ServiceTaxProfile(
+	ApproximateTaxRates approximateTaxRates,
 	String catalogVersion,
 	String classCode,
 	String classificationSource,
@@ -21,9 +22,66 @@ public record ServiceTaxProfile(
 	String nbsCode,
 	String operationIndicator,
 	String operationNature,
+	String pisCofinsCst,
 	List<String> regimeApplicability,
 	String reviewStatus,
 	String serviceCode,
 	String tenantId,
 	String withholdingPolicy,
-	WithholdingRates withholdingRates) {}
+	WithholdingRates withholdingRates) {
+
+	/** The components before contract 0.6.0; kept so callers of the previous constructor still compile. */
+	public ServiceTaxProfile(
+			String catalogVersion,
+			String classCode,
+			String classificationSource,
+			String companyId,
+			String createdAt,
+			String cst,
+			String effectiveFrom,
+			String effectiveUntil,
+			String id,
+			String incidenceMunicipalityCode,
+			String issRate,
+			String issTaxation,
+			Boolean issWithholdingDefault,
+			String municipalServiceCode,
+			String name,
+			String nbsCode,
+			String operationIndicator,
+			String operationNature,
+			List<String> regimeApplicability,
+			String reviewStatus,
+			String serviceCode,
+			String tenantId,
+			String withholdingPolicy,
+			WithholdingRates withholdingRates) {
+		this(
+				null,
+				catalogVersion,
+				classCode,
+				classificationSource,
+				companyId,
+				createdAt,
+				cst,
+				effectiveFrom,
+				effectiveUntil,
+				id,
+				incidenceMunicipalityCode,
+				issRate,
+				issTaxation,
+				issWithholdingDefault,
+				municipalServiceCode,
+				name,
+				nbsCode,
+				operationIndicator,
+				operationNature,
+				null,
+				regimeApplicability,
+				reviewStatus,
+				serviceCode,
+				tenantId,
+				withholdingPolicy,
+				withholdingRates);
+	}
+}

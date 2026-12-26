@@ -156,7 +156,14 @@ public record InvoiceCreateParams(
 	}
 
 	public record CustomerAddress(
-			String street, String city, String state, String zip, String country, String municipalityCode) {
+			String street, String city, String state, String zip, String country, String municipalityCode,
+			String number, String district, String complement, String cityCode) {
+
+		/** Without {@code number}, {@code district}, {@code complement} and {@code cityCode}. */
+		public CustomerAddress(
+				String street, String city, String state, String zip, String country, String municipalityCode) {
+			this(street, city, state, zip, country, municipalityCode, null, null, null, null);
+		}
 
 		/** Without {@code municipalityCode}; kept so callers of the 0.2.0 constructor still compile. */
 		public CustomerAddress(String street, String city, String state, String zip, String country) {
@@ -174,7 +181,15 @@ public record InvoiceCreateParams(
 			String municipalityCode,
 			String description,
 			String serviceProfileId,
-			ServiceFiscal fiscal) {
+			ServiceFiscal fiscal,
+			ForeignTrade foreignTrade) {
+
+		/** Without {@code foreignTrade}; kept so callers of the previous constructor still compile. */
+		public Service(
+				String code, String municipalityCode, String description, String serviceProfileId,
+				ServiceFiscal fiscal) {
+			this(code, municipalityCode, description, serviceProfileId, fiscal, null);
+		}
 
 		/** Without {@code serviceProfileId} and {@code fiscal}; kept so callers of the 0.2.0 constructor still compile. */
 		public Service(String code, String municipalityCode, String description) {
@@ -190,7 +205,12 @@ public record InvoiceCreateParams(
 		}
 
 		public Service withDescription(String description) {
-			return new Service(code, municipalityCode, description, serviceProfileId, fiscal);
+			return new Service(code, municipalityCode, description, serviceProfileId, fiscal, foreignTrade);
+		}
+
+		/** Required when the customer is {@code foreign}. */
+		public Service withForeignTrade(ForeignTrade foreignTrade) {
+			return new Service(code, municipalityCode, description, serviceProfileId, fiscal, foreignTrade);
 		}
 	}
 

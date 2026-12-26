@@ -29,7 +29,29 @@ public record CompanyCreateParams(
 		String specialRegime,
 		String simplesRate,
 		String simplesIssRate,
-		CompanyAddressInput address) {
+		CompanyAddressInput address,
+		String openingDate,
+		String dpsSeries) {
+
+	/** Without {@code openingDate} and {@code dpsSeries}; kept so callers of the previous constructor still compile. */
+	public CompanyCreateParams(
+			String legalName,
+			String taxId,
+			String taxRegime,
+			String municipalityCode,
+			String tradeName,
+			String municipalReg,
+			Boolean sendMunicipalReg,
+			String defaultServiceCode,
+			Boolean simpleNational,
+			String specialRegime,
+			String simplesRate,
+			String simplesIssRate,
+			CompanyAddressInput address) {
+		this(
+				legalName, taxId, taxRegime, municipalityCode, tradeName, municipalReg, sendMunicipalReg,
+				defaultServiceCode, simpleNational, specialRegime, simplesRate, simplesIssRate, address, null, null);
+	}
 
 	/** Without the Simples rates; kept so existing callers of the previous constructor still compile. */
 	public CompanyCreateParams(
@@ -58,19 +80,38 @@ public record CompanyCreateParams(
 	public CompanyCreateParams withDefaultServiceCode(String defaultServiceCode) {
 		return new CompanyCreateParams(
 				legalName, taxId, taxRegime, municipalityCode, tradeName, municipalReg, sendMunicipalReg,
-				defaultServiceCode, simpleNational, specialRegime, simplesRate, simplesIssRate, address);
+				defaultServiceCode, simpleNational, specialRegime, simplesRate, simplesIssRate, address,
+				openingDate, dpsSeries);
 	}
 
 	/** Required for {@code Simples Nacional}: the effective DAS rate (%), e.g. {@code "6.54"}. */
 	public CompanyCreateParams withSimplesRate(String simplesRate) {
 		return new CompanyCreateParams(
 				legalName, taxId, taxRegime, municipalityCode, tradeName, municipalReg, sendMunicipalReg,
-				defaultServiceCode, simpleNational, specialRegime, simplesRate, simplesIssRate, address);
+				defaultServiceCode, simpleNational, specialRegime, simplesRate, simplesIssRate, address,
+				openingDate, dpsSeries);
 	}
 
 	public CompanyCreateParams withSimplesIssRate(String simplesIssRate) {
 		return new CompanyCreateParams(
 				legalName, taxId, taxRegime, municipalityCode, tradeName, municipalReg, sendMunicipalReg,
-				defaultServiceCode, simpleNational, specialRegime, simplesRate, simplesIssRate, address);
+				defaultServiceCode, simpleNational, specialRegime, simplesRate, simplesIssRate, address,
+				openingDate, dpsSeries);
+	}
+
+	/** Date the CNPJ opened, {@code YYYY-MM-DD}; sizes the MEI limit of the first year. */
+	public CompanyCreateParams withOpeningDate(String openingDate) {
+		return new CompanyCreateParams(
+				legalName, taxId, taxRegime, municipalityCode, tradeName, municipalReg, sendMunicipalReg,
+				defaultServiceCode, simpleNational, specialRegime, simplesRate, simplesIssRate, address,
+				openingDate, dpsSeries);
+	}
+
+	/** DPS series the company starts with, 1 to 99999. */
+	public CompanyCreateParams withDpsSeries(String dpsSeries) {
+		return new CompanyCreateParams(
+				legalName, taxId, taxRegime, municipalityCode, tradeName, municipalReg, sendMunicipalReg,
+				defaultServiceCode, simpleNational, specialRegime, simplesRate, simplesIssRate, address,
+				openingDate, dpsSeries);
 	}
 }

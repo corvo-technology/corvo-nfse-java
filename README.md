@@ -8,7 +8,7 @@
 - **Webhook signature check** in constant time.
 - Built on `java.net.http.HttpClient` and Jackson. Library only, no CLI.
 
-Full API reference: <https://corvo.tech/en/docs>. OpenAPI contract (0.4.0, 111 operations): <https://corvo.tech/openapi.json>.
+Full API reference: <https://corvo.tech/en/docs>. OpenAPI contract (0.6.0, 123 operations): <https://corvo.tech/openapi.json>.
 
 ## Install
 
@@ -16,7 +16,7 @@ Full API reference: <https://corvo.tech/en/docs>. OpenAPI contract (0.4.0, 111 o
 <dependency>
   <groupId>tech.corvo</groupId>
   <artifactId>corvo-nfse</artifactId>
-  <version>0.4.0</version>
+  <version>0.6.0</version>
 </dependency>
 ```
 
@@ -225,7 +225,7 @@ NfeAccepted accepted = ((Result.Ok<NfeCreateResult>) corvo.invoices().createNfce
         .data().accepted();
 ```
 
-Find a note by your own reference with an exact match (`404` when there is none, `409 EXTERNAL_ID_AMBIGUOUS` when more than one note has it; the error then carries `error.matches()`, a list of `id`, `type`, `status` and `createdAt`; you can also use `list` with the `externalId` filter, which works for every type):
+Find a note by your own reference with an exact match (`404` when there is none, `409 ERROR_EXTERNAL_ID_AMBIGUOUS` when more than one note has it; the error then carries `error.matches()`, a list of `id`, `type`, `status` and `createdAt`; you can also use `list` with the `externalId` filter, which works for every type):
 
 ```java
 Result<InvoiceDocument> found = corvo.invoices().getByExternalId("pedido-1001").join();
@@ -234,6 +234,62 @@ corvo.invoices().listAll(InvoiceListFilter.none()).join(); // NFS-e, NF-e and NF
 ```
 
 A rejected NF-e can be corrected and sent again with `resubmit` (same number, new key) or given up with `discard`; `sync` asks the SEFAZ by the key. `numberGaps`, `createInutilization` and `listInutilizations` void numbers that will never be used. Webhook event names are in `WebhookEvent` (`nfe.document.authorized`, `nfce.document.authorized`...).
+
+### Sales on a marketplace
+
+Save the platforms the company sells on once (up to 30), then tell the NF-e where the sale happened. With an `intermediary` and no `indPres`, the sale counts as internet (`2`).
+
+```java
+corvo.nfeMarketplaces().save(companyId,
+        new SaveNfeMarketplace("Loja Exemplo", "11222333000181", "vendedor-123")).join(); // the same CNPJ updates it
+
+NfeInvoiceParams marketplaceSale = nfe.withIntermediary(new NfeIntermediary("11222333000181", "vendedor-123"));
+corvo.invoices().createNfe(marketplaceSale, "pedido-1002").join();
+```
+
+### Yearly MEI limit
+
+```java
+corvo.meiLimit().get(companyId).join();                  // or get(companyId, 2025)
+corvo.meiLimit().setManualRevenue(companyId, new SetMeiManualRevenue(2026, 12000.0)).join(); // billed outside Corvo
+```
+
+A note that passes the limit is issued all the same: the answer that issues it carries `warnings()` (`MEI_LIMIT_EXCEEDED` or `MEI_LIMIT_TOLERANCE_EXCEEDED`).
+
+### Office mode (accountant's office)
+
+One office certificate, with the power of attorney each company grants, issues for many companies. It is off by default: the operator enables it and each account turns it on.
+
+```java
+corvo.settings().update(new UpdateTenantSettings(true, null)).join();
+
+byte[] p12 = Files.readAllBytes(Path.of("escritorio.p12"));
+ProxyCertificate office = ((Result.Ok<ProxyCertificate>) corvo.certificates()
+        .uploadOffice(p12, "senha", null).join()).data(); // also listOffice, replaceOffice, removeOffice
+
+corvo.companies().createBatch(new CreateCompaniesBatch(
+        List.of(CompanyBatchItem.of("11222333000181")), office.id())).join(); // up to 100, one result per row
+
+corvo.companies().list(50, null, "problem").join(); // whose power of attorney was refused
+corvo.companies().updateFields(companyId, Collections.singletonMap("certificateId", null)).join(); // detach
+```
+
+### Service export
+
+A customer abroad needs the foreign trade data of the service. The codes are those of the national NFS-e layout; the values below are only an example, check yours with your accountant.
+
+```java
+InvoiceCreateParams export = InvoiceCreateParams.of(
+        InvoiceCreateParams.Customer.ofForeign("Example Inc",
+                new ForeignCustomer("Austin", null, "US", "Downtown", "exempt", "100", "73301", "TX", "Main St", null)),
+        InvoiceCreateParams.Service.ofDescription("Consultoria")
+                .withForeignTrade(ForeignTrade.of("1", "0", "USD", 100, "01", "01", "1")),
+        500.0,
+        "2026-12-25")
+    .withCompanyId(companyId);
+```
+
+After the invoice is accepted the customer is saved; read it with `customers().get(id)`.
 
 ### Walk every page
 
@@ -289,10 +345,11 @@ if (result instanceof Result.Err<Company> err) {
 
 ## Resources
 
-All 111 operations of the contract are covered (`OperationCoverageTest` checks it against `src/test/resources/openapi.json`).
+All 123 operations of the contract are covered (`OperationCoverageTest` checks it against `src/test/resources/openapi.json`, and `SchemaCoverageTest` that every schema property has a field).
 
-- **companies**: create, get, update, remove, list, iterate, getNfeSettings, updateNfeSettings
-- **certificates**: upload, list, remove
+- **companies**: create, createBatch, get, update, updateFields, remove, list, iterate, getNfeSettings, updateNfeSettings
+- **certificates**: upload, list, remove; listOffice, uploadOffice, replaceOffice, removeOffice
+- **nfeMarketplaces**: list, save, remove; **meiLimit**: get, setManualRevenue; **settings**: get, update
 - **invoices**: create, createBatch, calculate, get, list, iterate, events, pdf, xml, downloadUrl, sendEmail, cancel, substitute, overview, review; NF-e and NFC-e: createNfe, createNfce, validate, calculateProducts, getDocument, getNfe, getByExternalId, listNfe, listAll, cancelNfe, correct, resubmit, discard, sync, nfeEvents, numberGaps, createInutilization, listInutilizations
 - **schedules**: list, iterate, get, update, pause, resume, cancel, listRuns, iterateRuns
 - **imports**: start, list, get, emit, listRows, iterateRows, updateRow, discard, downloadTemplate, downloadErrors
